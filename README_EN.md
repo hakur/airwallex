@@ -8,6 +8,7 @@ When using with a coding agent, paste the URL of this README.md so the LLM can u
 
 > 📖 [API Index (docs/api-endpoints.md)](docs/api-endpoints.md) — endpoint coverage & test status
 > 📖 [Usage Guide (docs/full-usage.md)](docs/full-usage.md) — packages, type conventions, testing, common pitfalls
+> 📖 [Webhook Testing Guide (docs/webhook-testing.md)](docs/webhook-testing.md) — three-layer method: signature, tunnel, real-payload calibration
 > 📖 [Examples (_examples/)](_examples/) — 19 standalone runnable examples
 > 📖 [中文文档 (README.md)](README.md)
 
@@ -69,7 +70,7 @@ client.Payouts().CreateTransfer(ctx, req, sdk.WithRequestOnBehalfOf("acct_456"))
 |---------|--------|--------|---------|
 | `pa` | Payment Acceptance | ⚠️ core OK | `client.PA().CreatePaymentIntent(ctx, req)` |
 | `payouts` | Payouts | ⚠️ core OK | `client.Payouts().CreateTransfer(ctx, req)` |
-| `core` | Core Resources | ✅ | `client.Core().GetCurrentBalances(ctx)` |
+| `core` | Core Resources | ⚠️ partial (8 of 37 verified) | `client.Core().GetCurrentBalances(ctx)` |
 | `issuing` | Issuing | ⚠️ needs activation | `client.Issuing().CreateCard(ctx, req)` |
 | `fx` | Transactional FX | ✅ | `client.FX().CreateConversion(ctx, req)` |
 | `billing` | Billing | ⚠️ advanced blocked | `client.Billing().CreateInvoice(ctx, req)` |
@@ -80,7 +81,7 @@ client.Payouts().CreateTransfer(ctx, req, sdk.WithRequestOnBehalfOf("acct_456"))
 | `webhook` | Webhook | ⚠️ verify only | `webhook.VerifySignature(payload, ts, sig, secret)` |
 | `spend` | Spend | 🚫 sandbox blocked | `client.Spend().ListBills(ctx, req)` |
 | `supporting` | Supporting | ✅ | `client.Supporting().ListConnectedStores(ctx, req)` |
-| `capability` | Account Capability | ⚠️ core OK | `client.Capability().GetAccountCapability(ctx, id)` |
+| `capability` | Account Capability | ✅ available (3/3 verified 2xx) | `client.Capability().GetAccountCapability(ctx, id)` |
 | `confirmation` | Confirmation | ✅ | `client.Confirmation().CreateConfirmationLetter(ctx, req)` |
 
 ## API Endpoint Index
@@ -102,7 +103,7 @@ Each Go source file maps to an official API endpoint overview page. See [docs/ap
 | `spend/bill.go` | `spend/bills.md` |
 | `webhook/verify.go` | `webhooks/listen-for-webhook-events.md` |
 
-> ℹ️ Full list with all ~300 endpoints → [docs/api-endpoints.md](docs/api-endpoints.md)
+> ℹ️ Full endpoint list with live test status → [docs/api-endpoints.md](docs/api-endpoints.md)
 
 ## Key Conventions
 

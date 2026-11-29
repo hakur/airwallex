@@ -320,7 +320,9 @@ golangci-lint run    # lint 通过
 
 每个端点记录：HTTP 方法 + 路径 → Go 函数 → Go 文件 → 测试函数 → 状态标识。
 
-状态标识：✅ PASS | 🔒 权限不足 | ⏭️ SKIP | 🚫 无法测试
+状态标识：✅ PASS | 🔒 <code> | ⚠️ 未认证 | ⏭️ 未测试 | 🚫
+
+除 `✅ PASS` 外，每一行状态后面都括号注明无法认证的原因；各类原因的成因与影响范围见 [`docs/testing-limit.md`](testing-limit.md)。`⚠️ 未认证` 与 `⏭️ 未测试` 都不等于通过。
 
 ---
 

@@ -7,7 +7,8 @@ Airwallex（空中云汇）Go SDK 封装，由 opencode + Deepseek v4 pro + kimi
 
 > 📖 [api索引 (docs/api-endpoints.md)](docs/api-endpoints.md) — 已实现的API列表、单元测试状态
 > 📖 [使用指南 (docs/full-usage.md)](docs/full-usage.md) — 子包参考、类型约定、测试规范、常见陷阱
-> 📖 [示例程序 (_examples/)](_examples/) — 19 个独立可运行示例
+> 📖 [Webhook 测试方法 (docs/webhook-testing.md)](docs/webhook-testing.md) — 验签、隧道、真实报文校准的三层取证方法
+> 📖 [示例程序 (_examples/)](_examples/) — 25 个独立可运行示例
 > 📖 [English Documentation (README_EN.md)](README_EN.md)
 
 ## 安装
@@ -71,7 +72,7 @@ client.Payouts().CreateTransfer(ctx, req, sdk.WithRequestOnBehalfOf("acct_456"))
 |------|--------|------|------|
 | `pa` | Payment Acceptance | ⚠️ 核心可用 | `client.PA().CreatePaymentIntent(ctx, req)` |
 | `payouts` | Payouts | ⚠️ 核心可用 | `client.Payouts().CreateTransfer(ctx, req)` |
-| `core` | Core Resources | ✅ 推荐 | `client.Core().GetCurrentBalances(ctx)` |
+| `core` | Core Resources | ⚠️ 部分可用（37 端点 8 可用） | `client.Core().GetCurrentBalances(ctx)` |
 | `issuing` | Issuing | ⚠️ 需要激活 | `client.Issuing().CreateCard(ctx, req)` |
 | `fx` | Transactional FX | ✅ 推荐 | `client.FX().CreateConversion(ctx, req)` |
 | `billing` | Billing | ⚠️ 高级功能受限 | `client.Billing().CreateInvoice(ctx, req)` |
@@ -82,7 +83,7 @@ client.Payouts().CreateTransfer(ctx, req, sdk.WithRequestOnBehalfOf("acct_456"))
 | `webhook` | Webhook | ⚠️ 验证可用 | `webhook.VerifySignature(payload, tsHeader, sigHeader, secret)` |
 | `spend` | Spend | 🚫 沙箱不可用 | `client.Spend().ListBills(ctx, req)` |
 | `supporting` | Supporting | ✅ 推荐 | `client.Supporting().ListConnectedStores(ctx, req)` |
-| `capability` | Account Capability | ⚠️ 核心可用 | `client.Capability().GetAccountCapability(ctx, "cap_payments")` |
+| `capability` | Account Capability | ✅ 可用（3/3 实测 2xx） | `client.Capability().GetAccountCapability(ctx, "cap_payments")` |
 | `confirmation` | Confirmation | ✅ 推荐 | `client.Confirmation().CreateConfirmationLetter(ctx, req)` |
 
 ## API 端点总览索引

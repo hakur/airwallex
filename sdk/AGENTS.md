@@ -9,7 +9,7 @@ Shared SDK infrastructure: types, errors, options, and constants consumed by all
 - `options.go` — ClientOptions + With* option functions (WithBaseURL, WithDebug, WithOnBehalfOf)
 - `request_option.go` — Per-request options (WithRequestOnBehalfOf)
 - `errors.go` — APIError struct + ErrorCode constants + Is* predicates
-- `currency.go` — Currency string type + 36 currency constants
+- `currency.go` — Currency string type + 29 currency constants
 - `country.go` — CountryCode string type + 38 country constants
 - `types.go` — Shared types (Money, Address, ListOptions, ListResult[T], Pagination)
 
