@@ -23,8 +23,12 @@ var (
 	SandboxURL = "https://api-demo.airwallex.com"
 	// ServerURL 正式服务器地址
 	ServerURL = "https://api.airwallex.com"
+	// FilesSandboxURL 文件上传服务沙箱地址（独立域名）
+	FilesSandboxURL = "https://files.sandbox.airwallex.com"
+	// FilesProductionURL 文件上传服务正式地址（独立域名）
+	FilesProductionURL = "https://files.airwallex.com"
 	// APIVersion api 版本，不管是沙箱还是正式环境都是这个
-	APIVersion = "2026-02-27"
+	APIVersion = "2026-08-21"
 )
 
 // ListResult 是泛型列表响应包装器。

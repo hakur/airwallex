@@ -7,12 +7,13 @@ type Option func(*ClientOptions)
 
 // ClientOptions 是 Client 的内部配置结构，供 Option 修改。
 type ClientOptions struct {
-	BaseURL    string
-	HTTPClient *resty.Client
-	OnBehalfOf string
-	APIVersion string
-	LoginAs    string
-	Debug      bool // 启用 Debug 模式，打印 HTTP 请求/响应详情
+	BaseURL      string
+	HTTPClient   *resty.Client
+	OnBehalfOf   string
+	APIVersion   string
+	LoginAs      string
+	FilesBaseURL string // 文件上传服务独立域名，未设置时按 BaseURL 环境自动推导
+	Debug        bool   // 启用 Debug 模式，打印 HTTP 请求/响应详情
 }
 
 // WithBaseURL 设置 API 基础地址，默认为 Production。
@@ -38,9 +39,18 @@ func WithOnBehalfOf(accountID string) Option {
 	}
 }
 
+// WithAPIVersion sets the API version.
+// WithAPIVersion 设置 API 版本。
 func WithAPIVersion(apiVersion string) Option {
 	return func(o *ClientOptions) {
 		o.APIVersion = apiVersion
+	}
+}
+
+// WithFilesBaseURL 设置文件上传服务独立域名（默认按 BaseURL 环境自动推导沙箱/正式地址）。
+func WithFilesBaseURL(filesBaseURL string) Option {
+	return func(o *ClientOptions) {
+		o.FilesBaseURL = filesBaseURL
 	}
 }
 

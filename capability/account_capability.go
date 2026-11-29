@@ -211,6 +211,12 @@ type CapabilityDetails struct {
 	// ReasonCodes is the list of reason codes. Optional.
 	// ReasonCodes 原因代码列表。可选。
 	ReasonCodes []string `json:"reason_codes,omitempty"`
+	// MCC is the merchant category code. Optional.
+	// MCC 商户类别代码。可选。
+	MCC string `json:"mcc,omitempty"`
+	// MCCCandidates is the list of candidate merchant category codes. Optional.
+	// MCCCandidates 候选商户类别代码列表。可选。
+	MCCCandidates []string `json:"mcc_candidates,omitempty"`
 }
 
 // BankDetails represents bank account details.

@@ -17,6 +17,17 @@ const (
 	SettlementStatusSettled SettlementStatus = "SETTLED"
 )
 
+// SettlementReportStatus represents a settlement report generation status.
+// SettlementReportStatus 结算报表生成状态。
+type SettlementReportStatus = string
+
+const (
+	// SettlementReportStatusReady 报表已生成。
+	SettlementReportStatusReady SettlementReportStatus = "READY"
+	// SettlementReportStatusInProgress 报表生成中。
+	SettlementReportStatusInProgress SettlementReportStatus = "IN_PROGRESS"
+)
+
 // Settlement represents settlement information.
 // Settlement 表示结算信息。
 type Settlement struct {
@@ -35,9 +46,9 @@ type Settlement struct {
 	// Fee is the settlement fee. Optional.
 	// Fee 手续费。可选。
 	Fee float64 `json:"fee,omitempty"`
-	// ID is the settlement batch ID. Optional.
-	// ID 结算批次ID。可选。
-	ID string `json:"id,omitempty"`
+	// SettlementID is the settlement batch ID. Optional.
+	// SettlementID 结算批次编号（2026-06-30 版起由 id 改名）。可选。
+	SettlementID string `json:"settlement_id,omitempty"`
 	// SettledAt is the actual settlement time. Optional.
 	// SettledAt 实际结算时间。可选。
 	SettledAt string `json:"settled_at,omitempty"`
@@ -68,14 +79,12 @@ type ListSettlementsRequest struct {
 }
 
 // GetSettlementReportRequest represents a request to get a settlement report.
-// GetSettlementReportRequest 获取结算报告请求。
+// File format of the requested report. Supported formats are `csv` and `excel`. Default format is `excel`.
+// GetSettlementReportRequest 获取结算报告请求。文件格式为 `csv` 和 `excel`, 默认值是 `excel`
 type GetSettlementReportRequest struct {
 	// FileFormat is the report file format. Optional.
 	// FileFormat 报告文件格式。可选。
 	FileFormat string `json:"file_format,omitempty"`
-	// Version is the report version. Optional.
-	// Version 报告版本。可选。
-	Version string `json:"version,omitempty"`
 }
 
 // SettlementReport represents a settlement report.
@@ -84,11 +93,14 @@ type SettlementReport struct {
 	// CreatedAt is the report creation time. Optional.
 	// CreatedAt 报告创建时间。可选。
 	CreatedAt string `json:"created_at,omitempty"`
-	// ID is the settlement batch ID. Optional.
-	// ID 结算批次ID。可选。
-	ID string `json:"id,omitempty"`
+	// SettlementID is the settlement batch ID. Optional.
+	// SettlementID 结算批次编号（2026-06-30 版起由 id 改名）。可选。
+	SettlementID string `json:"settlement_id,omitempty"`
+	// ReportStatus is the report generation status. Optional.
+	// ReportStatus 报告生成状态（READY 已生成 / IN_PROGRESS 生成中，2026-06-30 版新增）。可选。
+	ReportStatus SettlementReportStatus `json:"report_status,omitempty"`
 	// ReportURL is the report download URL. Optional.
-	// ReportURL 报告下载地址。可选。
+	// ReportURL 报告下载地址（report_status 为 READY 时可用）。可选。
 	ReportURL string `json:"report_url,omitempty"`
 }
 

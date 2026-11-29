@@ -11,6 +11,9 @@ type APIError struct {
 	Source  string          `json:"source,omitempty"`
 	Message string          `json:"message"`
 	Details json.RawMessage `json:"details,omitempty"`
+	// HTTPStatus 记录原始 HTTP 状态码；部分端点返回非标准错误体（无 code 字段），
+	// 此时 Code 为空，只能通过 HTTPStatus 精确断言。
+	HTTPStatus int `json:"-"`
 }
 
 // Error 实现 error 接口。
@@ -56,15 +59,32 @@ const (
 	ErrorCodeResourceNotFound               ErrorCode = "resource_not_found"
 	ErrorCodeMethodNotAllowed               ErrorCode = "method_not_allowed"
 	ErrorCodeOperationFailed                ErrorCode = "operation_failed"
+	ErrorCodeOperationAboveLimit            ErrorCode = "operation_above_limit"
 	ErrorCodeValidationFailed               ErrorCode = "validation_failed"
 	ErrorCodeInternalError                  ErrorCode = "internal_error"
 	ErrorCodeConfirmFundingUnsupported      ErrorCode = "confirm_funding_unsupported"
+	ErrorCodeUpdateUnsupported              ErrorCode = "update_unsupported"
+	ErrorCodeActionUnsupported              ErrorCode = "action_unsupported"
+	// ErrorCodeNoMoreVBAAllowed 沙箱账户的虚拟账户（GA）配额已用尽。
+	ErrorCodeNoMoreVBAAllowed ErrorCode = "NO_MORE_VBA_ALLOWED"
+	// ErrorCodeReportNotFound 报表不存在（风控报表等异步生成的资源专用码）。
+	ErrorCodeReportNotFound ErrorCode = "report_not_found"
+	// ErrorCodeFeatureNotEnabled 端点/功能未对当前账户开通。
+	ErrorCodeFeatureNotEnabled ErrorCode = "feature_not_enabled"
 )
 
 // IsBadRequest 判断错误是否为 bad_request（400）。
 func IsBadRequest(err error) bool {
 	if apiErr, ok := err.(*APIError); ok {
 		return apiErr.Code == string(ErrorCodeBadRequest)
+	}
+	return false
+}
+
+// IsNoMoreVBAAllowed 判断错误是否为沙箱虚拟账户配额用尽。
+func IsNoMoreVBAAllowed(err error) bool {
+	if apiErr, ok := err.(*APIError); ok {
+		return apiErr.Code == string(ErrorCodeNoMoreVBAAllowed)
 	}
 	return false
 }
@@ -125,6 +145,14 @@ func IsOperationFailed(err error) bool {
 	return false
 }
 
+// IsOperationAboveLimit 判断错误是否为支付尝试次数超限（2026-06-30 版起从 risk_declined 细化而来）。
+func IsOperationAboveLimit(err error) bool {
+	if apiErr, ok := err.(*APIError); ok {
+		return apiErr.Code == string(ErrorCodeOperationAboveLimit)
+	}
+	return false
+}
+
 // IsForbidden 判断错误是否为禁止访问（403）。
 func IsForbidden(err error) bool {
 	if apiErr, ok := err.(*APIError); ok {
@@ -145,6 +173,22 @@ func IsResourceNotFound(err error) bool {
 func IsConfirmFundingUnsupported(err error) bool {
 	if apiErr, ok := err.(*APIError); ok {
 		return apiErr.Code == string(ErrorCodeConfirmFundingUnsupported)
+	}
+	return false
+}
+
+// IsUpdateUnsupported 判断错误是否为当前状态不支持更新。
+func IsUpdateUnsupported(err error) bool {
+	if apiErr, ok := err.(*APIError); ok {
+		return apiErr.Code == string(ErrorCodeUpdateUnsupported)
+	}
+	return false
+}
+
+// IsActionUnsupported 判断错误是否为不支持该操作。
+func IsActionUnsupported(err error) bool {
+	if apiErr, ok := err.(*APIError); ok {
+		return apiErr.Code == string(ErrorCodeActionUnsupported)
 	}
 	return false
 }

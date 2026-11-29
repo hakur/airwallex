@@ -135,8 +135,11 @@ type SyncBillRequest struct {
 // ListBillsRequest 账单列表查询参数。
 type ListBillsRequest struct {
 	Page            string `json:"page,omitempty"`
+	PageSize        int32  `json:"page_size,omitempty"`
 	FromCreatedAt   string `json:"from_created_at,omitempty"`
 	ToCreatedAt     string `json:"to_created_at,omitempty"`
+	FromUpdatedAt   string `json:"from_updated_at,omitempty"`
+	ToUpdatedAt     string `json:"to_updated_at,omitempty"`
 	Status          string `json:"status,omitempty"`
 	SyncStatus      string `json:"sync_status,omitempty"`
 	LegalEntityID   string `json:"legal_entity_id,omitempty"`

@@ -54,6 +54,7 @@ type ReimbursementReport struct {
 // ListReimbursementReportsRequest 报销报告列表查询参数。
 type ListReimbursementReportsRequest struct {
 	Page          string   `json:"page,omitempty"`
+	PageSize      int32    `json:"page_size,omitempty"`
 	FromUpdatedAt string   `json:"from_updated_at,omitempty"`
 	ToUpdatedAt   string   `json:"to_updated_at,omitempty"`
 	Status        []string `json:"status,omitempty"`
@@ -94,6 +95,66 @@ func (s *Service) GetReimbursementReport(ctx context.Context, id string, opts ..
 func (s *Service) MarkReimbursementReportAsPaid(ctx context.Context, id string, opts ...sdk.RequestOption) (*ReimbursementReport, error) {
 	var resp ReimbursementReport
 	err := s.doer.Do(ctx, "POST", "/api/v1/spend/reimbursement_reports/"+id+"/mark_as_paid", nil, &resp, opts...)
+	return &resp, err
+}
+
+// ReimbursementTransfer 表示报销报告关联的转账（打款到员工/收款人）。
+type ReimbursementTransfer struct {
+	// ID 转账记录唯一标识符。必填。
+	ID string `json:"id"`
+	// SyncStatus 会计系统同步状态。必填。
+	SyncStatus ReimbursementReportSyncStatus `json:"sync_status"`
+	// AccountID 付款账户唯一标识符。可选。
+	AccountID string `json:"account_id,omitempty"`
+	// BeneficiaryID 收款人唯一标识符。可选。
+	BeneficiaryID string `json:"beneficiary_id,omitempty"`
+	// TransferID 转账唯一标识符。可选。
+	TransferID string `json:"transfer_id,omitempty"`
+	// CreatedAt 创建时间。可选。
+	CreatedAt string `json:"created_at,omitempty"`
+	// UpdatedAt 更新时间。可选。
+	UpdatedAt string `json:"updated_at,omitempty"`
+}
+
+// SyncReimbursementTransferRequest 同步报销转账请求。
+type SyncReimbursementTransferRequest struct {
+	// SyncStatus 同步状态。必填。
+	SyncStatus ReimbursementReportSyncStatus `json:"sync_status"`
+}
+
+// SyncReimbursementReport syncs a reimbursement report.
+// SyncReimbursementReport 同步报销报告的会计系统状态。
+// 官方文档: https://www.airwallex.com/docs/api/spend/reimbursements/sync_reimbursement_reports.md
+func (s *Service) SyncReimbursementReport(ctx context.Context, id string, req *SyncReimbursementReportRequest, opts ...sdk.RequestOption) (*ReimbursementReport, error) {
+	var resp ReimbursementReport
+	path := "/api/v1/spend/reimbursement_reports/" + id + "/sync"
+	err := s.doer.Do(ctx, "POST", path, req, &resp, opts...)
+	return &resp, err
+}
+
+// SyncReimbursementReportRequest 同步报销报告请求。
+type SyncReimbursementReportRequest struct {
+	// SyncStatus 同步状态。必填。
+	SyncStatus ReimbursementReportSyncStatus `json:"sync_status"`
+}
+
+// GetReimbursementTransfer retrieves a transfer of a reimbursement report.
+// GetReimbursementTransfer 查询报销报告关联的转账。
+// 官方文档: https://www.airwallex.com/docs/api/spend/reimbursements/retrieve_transfers.md
+func (s *Service) GetReimbursementTransfer(ctx context.Context, reportID, transferID string, opts ...sdk.RequestOption) (*ReimbursementTransfer, error) {
+	var resp ReimbursementTransfer
+	path := "/api/v1/spend/reimbursement_reports/" + reportID + "/transfers/" + transferID
+	err := s.doer.Do(ctx, "GET", path, nil, &resp, opts...)
+	return &resp, err
+}
+
+// SyncReimbursementTransfer syncs a transfer of a reimbursement report.
+// SyncReimbursementTransfer 同步报销报告关联转账的会计状态。
+// 官方文档: https://www.airwallex.com/docs/api/spend/reimbursements/sync_transfers.md
+func (s *Service) SyncReimbursementTransfer(ctx context.Context, reportID, transferID string, req *SyncReimbursementTransferRequest, opts ...sdk.RequestOption) (*ReimbursementTransfer, error) {
+	var resp ReimbursementTransfer
+	path := "/api/v1/spend/reimbursement_reports/" + reportID + "/transfers/" + transferID + "/sync"
+	err := s.doer.Do(ctx, "POST", path, req, &resp, opts...)
 	return &resp, err
 }
 

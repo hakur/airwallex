@@ -404,6 +404,12 @@ const (
 	// EventNameAccountSubmitted occurs when an account is submitted.
 	// EventNameAccountSubmitted 对应结构体: AccountSubmittedEvent (Data: AccountSubmittedEventData)
 	EventNameAccountSubmitted EventName = "account.submitted"
+	// EventNameAccountDormant occurs when an account becomes dormant due to prolonged inactivity.
+	// EventNameAccountDormant 对应结构体: AccountDormantEvent (Data: AccountEventData)
+	EventNameAccountDormant EventName = "account.dormant"
+	// EventNameAccountClosed occurs when an account is permanently closed.
+	// EventNameAccountClosed 对应结构体: AccountClosedEvent (Data: AccountEventData)
+	EventNameAccountClosed EventName = "account.closed"
 )
 
 // --- Account Capability ---

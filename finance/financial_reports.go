@@ -96,6 +96,8 @@ type FinancialReport struct {
 type CreateFinancialReportRequest struct {
 	// Currencies 包含的货币列表。可选。
 	Currencies []string `json:"currencies,omitempty"`
+	// AdditionalFields 报告附加字段列表。可选。
+	AdditionalFields []string `json:"additional_fields,omitempty"`
 	// FileFormat 文件格式。必填。
 	FileFormat FinancialReportFileFormat `json:"file_format"`
 	// FileName 文件名。可选。

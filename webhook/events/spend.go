@@ -25,6 +25,29 @@
 // 更新工作流：当官方文档更新时，阅读上述 URL 并重新生成此文件。
 package events
 
+// SpendAccountingFieldSelection represents an ERP accounting field selection in spend webhook payloads.
+// SpendAccountingFieldSelection 费用与报销回调事件中的 ERP 会计字段选择（webhook 包自包含副本，不依赖业务包）。
+type SpendAccountingFieldSelection struct {
+	// SourceID is the unique identifier of the selected GL account, tax code, or accounting field value. Optional.
+	// SourceID 选中的总账账户/税码/会计字段值编号。可选。
+	SourceID string `json:"source_id,omitempty"`
+	// Type is the accounting field selection type. Optional.
+	// Type 会计字段选择类型（GENERAL_LEDGER_ACCOUNT/TAX_CODE/OTHER）。可选。
+	Type string `json:"type,omitempty"`
+	// Value is the name of the accounting field value in the ERP. Optional.
+	// Value ERP 中会计字段值的名称。可选。
+	Value string `json:"value,omitempty"`
+	// ExternalID is the external unique identifier of the accounting field value in the ERP. Optional.
+	// ExternalID ERP 中会计字段值的外部编号。可选。
+	ExternalID string `json:"external_id,omitempty"`
+	// Name is the accounting field name in the ERP software. Optional.
+	// Name ERP 软件中的会计字段名称（仅 type 为 OTHER 时有值）。可选。
+	Name string `json:"name,omitempty"`
+	// ValueLabel is the display name of the accounting field value in Airwallex. Optional.
+	// ValueLabel Airwallex 中会计字段值的显示名称。可选。
+	ValueLabel string `json:"value_label,omitempty"`
+}
+
 // --- Card Expense Events ---
 
 // SpendExpenseDraftEvent represents the spend.expense.draft webhook event.
@@ -71,33 +94,33 @@ type SpendExpenseDeletedEvent struct {
 
 // SpendExpenseEventData contains card expense information.
 type SpendExpenseEventData struct {
-	ID                        string                       `json:"id"`
-	AccountID                 string                       `json:"account_id"`
-	LegalEntityID             string                       `json:"legal_entity_id"`
-	CardID                    string                       `json:"card_id"`
-	BillingAmount             string                       `json:"billing_amount"`
-	BillingCurrency           string                       `json:"billing_currency"`
-	Merchant                  string                       `json:"merchant,omitempty"`
-	Status                    string                       `json:"status"`
-	SyncStatus                string                       `json:"sync_status"`
-	Description               string                       `json:"description,omitempty"`
-	CreatedAt                 string                       `json:"created_at"`
-	UpdatedAt                 string                       `json:"updated_at"`
-	SettledAt                 string                       `json:"settled_at,omitempty"`
-	AccountingFieldSelections []any                        `json:"accounting_field_selections,omitempty"`
-	Approvers                 []string                     `json:"approvers,omitempty"`
-	Attachments               []string                     `json:"attachments,omitempty"`
-	Comments                  []string                     `json:"comments,omitempty"`
-	LineItems                 []SpendExpenseLineItem       `json:"line_items,omitempty"`
-	CardTransaction           *SpendExpenseCardTransaction `json:"card_transaction,omitempty"`
+	ID                        string                          `json:"id"`
+	AccountID                 string                          `json:"account_id"`
+	LegalEntityID             string                          `json:"legal_entity_id"`
+	CardID                    string                          `json:"card_id"`
+	BillingAmount             string                          `json:"billing_amount"`
+	BillingCurrency           string                          `json:"billing_currency"`
+	Merchant                  string                          `json:"merchant,omitempty"`
+	Status                    string                          `json:"status"`
+	SyncStatus                string                          `json:"sync_status"`
+	Description               string                          `json:"description,omitempty"`
+	CreatedAt                 string                          `json:"created_at"`
+	UpdatedAt                 string                          `json:"updated_at"`
+	SettledAt                 string                          `json:"settled_at,omitempty"`
+	AccountingFieldSelections []SpendAccountingFieldSelection `json:"accounting_field_selections,omitempty"`
+	Approvers                 []string                        `json:"approvers,omitempty"`
+	Attachments               []string                        `json:"attachments,omitempty"`
+	Comments                  []string                        `json:"comments,omitempty"`
+	LineItems                 []SpendExpenseLineItem          `json:"line_items,omitempty"`
+	CardTransaction           *SpendExpenseCardTransaction    `json:"card_transaction,omitempty"`
 }
 
 // SpendExpenseLineItem represents a line item within a card expense.
 type SpendExpenseLineItem struct {
-	ID                        string `json:"id"`
-	Description               string `json:"description,omitempty"`
-	TransactionAmount         string `json:"transaction_amount"`
-	AccountingFieldSelections []any  `json:"accounting_field_selections,omitempty"`
+	ID                        string                          `json:"id"`
+	Description               string                          `json:"description,omitempty"`
+	TransactionAmount         string                          `json:"transaction_amount"`
+	AccountingFieldSelections []SpendAccountingFieldSelection `json:"accounting_field_selections,omitempty"`
 }
 
 // SpendExpenseCardTransaction represents card transaction details in a spend expense event.
@@ -165,17 +188,17 @@ type SpendReimbursementReportUpdatedEvent struct {
 
 // SpendReimbursementReportEventData contains reimbursement report information.
 type SpendReimbursementReportEventData struct {
-	ID                        string   `json:"id"`
-	Name                      string   `json:"name"`
-	LegalEntityID             string   `json:"legal_entity_id"`
-	BeneficiaryID             string   `json:"beneficiary_id,omitempty"`
-	BillingCurrency           string   `json:"billing_currency"`
-	Status                    string   `json:"status"`
-	SyncStatus                string   `json:"sync_status"`
-	CreatedBy                 string   `json:"created_by,omitempty"`
-	CreatedAt                 string   `json:"created_at"`
-	UpdatedAt                 string   `json:"updated_at"`
-	AccountingFieldSelections []any    `json:"accounting_field_selections,omitempty"`
-	Approvers                 []string `json:"approvers,omitempty"`
-	Comments                  []string `json:"comments,omitempty"`
+	ID                        string                          `json:"id"`
+	Name                      string                          `json:"name"`
+	LegalEntityID             string                          `json:"legal_entity_id"`
+	BeneficiaryID             string                          `json:"beneficiary_id,omitempty"`
+	BillingCurrency           string                          `json:"billing_currency"`
+	Status                    string                          `json:"status"`
+	SyncStatus                string                          `json:"sync_status"`
+	CreatedBy                 string                          `json:"created_by,omitempty"`
+	CreatedAt                 string                          `json:"created_at"`
+	UpdatedAt                 string                          `json:"updated_at"`
+	AccountingFieldSelections []SpendAccountingFieldSelection `json:"accounting_field_selections,omitempty"`
+	Approvers                 []string                        `json:"approvers,omitempty"`
+	Comments                  []string                        `json:"comments,omitempty"`
 }

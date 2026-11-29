@@ -102,11 +102,12 @@ type CreatePOLineItem struct {
 }
 
 // CreatePOAccountingFieldSelection represents an accounting field selection in creation requests (different from response format).
-// CreatePOAccountingFieldSelection 创建请求中的会计字段选择（响应格式不同）。
+// CreatePOAccountingFieldSelection 创建请求中的会计字段选择（响应格式不同，2026-08-21 版起改用 type+source_id）。
 type CreatePOAccountingFieldSelection struct {
-	IdentifierType string `json:"identifier_type"`
-	FieldID        string `json:"field_id"`
-	FieldValueID   string `json:"field_value_id"`
+	// Type 会计字段选择类型。必填。
+	Type AccountingFieldType `json:"type"`
+	// SourceID 选中的总账账户/税码/会计字段值编号。必填。
+	SourceID string `json:"source_id"`
 }
 
 // CreatePurchaseOrderRequest represents a request to create a purchase order.
@@ -127,6 +128,7 @@ type CreatePurchaseOrderRequest struct {
 	NetPaymentTermsInDays int32              `json:"net_payment_terms_in_days,omitempty"`
 	PromiseDate           string             `json:"promise_date,omitempty"`
 	Contacts              *POContacts        `json:"contacts,omitempty"`
+	Attachments           []Attachment       `json:"attachments,omitempty"`
 }
 
 // SyncPurchaseOrderRequest represents a request to sync a purchase order.
@@ -140,11 +142,15 @@ type SyncPurchaseOrderRequest struct {
 // ListPurchaseOrdersRequest 采购订单列表查询参数。
 type ListPurchaseOrdersRequest struct {
 	Page          string   `json:"page,omitempty"`
+	PageSize      int32    `json:"page_size,omitempty"`
 	FromCreatedAt string   `json:"from_created_at,omitempty"`
 	ToCreatedAt   string   `json:"to_created_at,omitempty"`
+	FromUpdatedAt string   `json:"from_updated_at,omitempty"`
+	ToUpdatedAt   string   `json:"to_updated_at,omitempty"`
 	Status        []string `json:"status,omitempty"`
 	SyncStatus    []string `json:"sync_status,omitempty"`
 	LegalEntityID string   `json:"legal_entity_id,omitempty"`
+	ExternalID    string   `json:"external_id,omitempty"`
 }
 
 // ListPurchaseOrdersResponse represents a purchase order list response with cursor pagination.

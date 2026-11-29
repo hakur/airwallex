@@ -71,6 +71,9 @@ type BalanceHistoryItem struct {
 	// TransactionType is the transaction type. Optional.
 	// TransactionType 交易类型。可选。
 	TransactionType string `json:"transaction_type,omitempty"`
+	// Reference is the payment reference of the balance change. Optional.
+	// Reference 余额变动的付款参考号。可选。
+	Reference string `json:"reference,omitempty"`
 }
 
 // BalanceHistoryResponse represents the balance history response.
@@ -114,6 +117,9 @@ type GetBalanceHistoryRequest struct {
 	// ToPostAt is the end time for the query (ISO8601). Optional.
 	// ToPostAt 查询结束时间（ISO8601）。可选。
 	ToPostAt string `json:"to_post_at,omitempty"`
+	// RequestID is the client request identifier. Optional.
+	// RequestID 客户端请求标识符。可选。
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // GetCurrentBalances retrieves current account balances.

@@ -73,6 +73,7 @@ type CreateVendorRequest struct {
 	CountryCode                string           `json:"country_code,omitempty"`
 	Address                    *Address         `json:"address,omitempty"`
 	Contacts                   []VendorContact  `json:"contacts,omitempty"`
+	Attachments                []Attachment     `json:"attachments,omitempty"`
 }
 
 // SyncVendorRequest represents a request to sync a vendor.
@@ -86,8 +87,11 @@ type SyncVendorRequest struct {
 // ListVendorsRequest 供应商列表查询参数。
 type ListVendorsRequest struct {
 	Page          string `json:"page,omitempty"`
+	PageSize      int32  `json:"page_size,omitempty"`
 	FromCreatedAt string `json:"from_created_at,omitempty"`
 	ToCreatedAt   string `json:"to_created_at,omitempty"`
+	FromUpdatedAt string `json:"from_updated_at,omitempty"`
+	ToUpdatedAt   string `json:"to_updated_at,omitempty"`
 	Status        string `json:"status,omitempty"`
 	SyncStatus    string `json:"sync_status,omitempty"`
 	LegalEntityID string `json:"legal_entity_id,omitempty"`

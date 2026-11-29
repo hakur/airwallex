@@ -10,6 +10,8 @@
 //	account.suspended      → AccountSuspendedEvent      (Data: AccountEventData)
 //	account.action_required → AccountActionRequiredEvent (Data: AccountActionRequiredEventData)
 //	account.submitted      → AccountSubmittedEvent      (Data: AccountSubmittedEventData)
+//	account.dormant        → AccountDormantEvent        (Data: AccountEventData)
+//	account.closed         → AccountClosedEvent         (Data: AccountEventData)
 //
 // 更新工作流：当官方文档更新时，阅读上述 URL 并重新生成此文件。
 package events
@@ -49,6 +51,20 @@ type AccountActionRequiredEvent struct {
 type AccountSubmittedEvent struct {
 	Event
 	Data AccountSubmittedEventData `json:"data"`
+}
+
+// AccountDormantEvent represents the account.dormant webhook event.
+// AccountDormantEvent 表示 account.dormant webhook 事件。
+type AccountDormantEvent struct {
+	Event
+	Data AccountEventData `json:"data"`
+}
+
+// AccountClosedEvent represents the account.closed webhook event.
+// AccountClosedEvent 表示 account.closed webhook 事件。
+type AccountClosedEvent struct {
+	Event
+	Data AccountEventData `json:"data"`
 }
 
 // --- Event Data Structures ---

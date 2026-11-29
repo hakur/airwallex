@@ -1,6 +1,10 @@
 package sdk
 
-import "resty.dev/v3"
+import (
+	"io"
+
+	"resty.dev/v3"
+)
 
 // RequestOption 用于单次请求级别的配置，如覆盖 on-behalf-of header。
 type RequestOption func(*resty.Request)
@@ -17,5 +21,21 @@ func WithRequestOnBehalfOf(accountID string) RequestOption {
 func WithRequestHeader(key, value string) RequestOption {
 	return func(r *resty.Request) {
 		r.SetHeader(key, value)
+	}
+}
+
+// WithRequestFormFile attaches a multipart file field to a single request (for file upload endpoints).
+// WithRequestFormFile 为单次请求附加 multipart 文件字段（用于文件上传类端点）。
+func WithRequestFormFile(fieldName, fileName string, reader io.Reader) RequestOption {
+	return func(r *resty.Request) {
+		r.SetFileReader(fieldName, fileName, reader)
+	}
+}
+
+// WithRequestFormField attaches a multipart form field to a single request.
+// WithRequestFormField 为单次请求附加 multipart 表单字段。
+func WithRequestFormField(key, value string) RequestOption {
+	return func(r *resty.Request) {
+		r.SetFormData(map[string]string{key: value})
 	}
 }

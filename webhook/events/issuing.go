@@ -187,6 +187,8 @@ type IssuingTransactionEventData struct {
 	// ClientData 客户端特定数据。官方文档显示为 null，未定义类型。
 	ClientData map[string]any  `json:"client_data,omitempty"`
 	Merchant   IssuingMerchant `json:"merchant,omitempty"`
+	// CardTransactionData contains the card transaction chain identifiers (2026-07-17 版起新增)。
+	CardTransactionData *IssuingCardTransactionData `json:"card_transaction_data,omitempty"`
 }
 
 // IssuingMerchant represents merchant information in issuing events.
@@ -210,6 +212,14 @@ type IssuingCardTransactionLifecycleCreatedEvent struct {
 type IssuingCardTransactionLifecycleModifiedEvent struct {
 	Event
 	Data IssuingCardTransactionLifecycleEventData `json:"data"`
+}
+
+// IssuingCardTransactionData contains the identifiers of the card transaction chain in issuing webhook payloads.
+// IssuingCardTransactionData 发卡回调事件中的卡片交易链路编号（webhook 包自包含副本，不依赖业务包）。
+type IssuingCardTransactionData struct {
+	CardTransactionLifecycleID string `json:"card_transaction_lifecycle_id,omitempty"`
+	CardTransactionID          string `json:"card_transaction_id,omitempty"`
+	CardTransactionEventID     string `json:"card_transaction_event_id,omitempty"`
 }
 
 // IssuingCardTransactionLifecycleEventData contains transaction lifecycle information.
@@ -351,6 +361,8 @@ type IssuingTransactionDisputeEventData struct {
 	DisputeID     string `json:"dispute_id,omitempty"`
 	TransactionID string `json:"transaction_id,omitempty"`
 	Status        string `json:"status,omitempty"`
+	// CardTransactionData contains the card transaction chain identifiers (2026-07-17 版起新增)。
+	CardTransactionData *IssuingCardTransactionData `json:"card_transaction_data,omitempty"`
 }
 
 // --- Reissue Events ---

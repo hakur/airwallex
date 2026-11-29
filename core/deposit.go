@@ -64,6 +64,8 @@ type DepositPayer struct {
 	CountryCode   string         `json:"country_code,omitempty"`
 	DigitalWallet *DigitalWallet `json:"digital_wallet,omitempty"`
 	Name          string         `json:"name,omitempty"`
+	// StablecoinWallet 稳定币钱包信息。可选。
+	StablecoinWallet map[string]any `json:"stablecoin_wallet,omitempty"`
 }
 
 // Deposit represents deposit information.
@@ -145,9 +147,9 @@ type ListDepositsRequest struct {
 	// FromCreatedAt is the start creation time (ISO8601). Optional.
 	// FromCreatedAt 创建时间起始（ISO8601）。可选。
 	FromCreatedAt string `json:"from_created_at,omitempty"`
-	// PageNum is the page number, starting from 0. Optional.
-	// PageNum 页码，从0开始。可选。
-	PageNum int32 `json:"page_num,omitempty"`
+	// PageNum is the page number, starting from 0. Optional (0 is meaningful, always serialized).
+	// PageNum 页码，从0开始。可选（0 是有效值，始终序列化）。
+	PageNum int32 `json:"page_num"`
 	// PageSize is the number of items per page. Optional.
 	// PageSize 每页数量。可选。
 	PageSize int32 `json:"page_size,omitempty"`
@@ -177,8 +179,8 @@ func (s *Service) GetDeposit(ctx context.Context, id string, opts ...sdk.Request
 // ListDeposits lists deposits.
 // 官方文档: https://www.airwallex.com/docs/api/core_resources/deposits/list.md
 // ListDeposits 列出存款。
-func (s *Service) ListDeposits(ctx context.Context, req *ListDepositsRequest, opts ...sdk.RequestOption) ([]Deposit, error) {
-	var resp []Deposit
+func (s *Service) ListDeposits(ctx context.Context, req *ListDepositsRequest, opts ...sdk.RequestOption) (*sdk.ListResult[Deposit], error) {
+	var resp sdk.ListResult[Deposit]
 	err := s.doer.Do(ctx, "GET", "/api/v1/deposits", req, &resp, opts...)
-	return resp, err
+	return &resp, err
 }

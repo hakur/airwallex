@@ -185,6 +185,16 @@ type MandateControls struct {
 	EndDate                   string  `json:"end_date,omitempty"`
 	FixedAmountPerTransaction float64 `json:"fixed_amount_per_transaction,omitempty"`
 	MaxAmountPerTransaction   float64 `json:"max_amount_per_transaction,omitempty"`
+	// Schedule 扣款计划（按周期执行的 mandate 控制配置）。可选。
+	Schedule *MandateSchedule `json:"schedule,omitempty"`
+}
+
+// MandateSchedule 表示 mandate 的周期扣款计划。
+type MandateSchedule struct {
+	// Period 周期数。必填。
+	Period int32 `json:"period"`
+	// PeriodUnit 周期单位（DAY/WEEK/MONTH/YEAR）。必填。
+	PeriodUnit string `json:"period_unit"`
 }
 
 // Mandate represents mandate information.
@@ -197,6 +207,24 @@ type Mandate struct {
 	Signatory             string           `json:"signatory,omitempty"`
 	Type                  string           `json:"type"`
 	Version               string           `json:"version,omitempty"`
+	// AcceptedAt 授权接受时间（响应字段）。可选。
+	AcceptedAt string `json:"accepted_at,omitempty"`
+	// Address 地址信息（授权人地址）。可选。
+	Address map[string]any `json:"address,omitempty"`
+	// Status 授权状态（响应字段）。可选。
+	Status string `json:"status,omitempty"`
+	// Reference 授权参考号（响应字段）。可选。
+	Reference string `json:"reference,omitempty"`
+	// IdentificationDocument 身份证件信息。可选。
+	IdentificationDocument *MandateIdentificationDocument `json:"identification_document,omitempty"`
+}
+
+// MandateIdentificationDocument 表示 mandate 的身份证件。
+type MandateIdentificationDocument struct {
+	// Type 证件类型（HK_ID/PASSPORT/BUSINESS_REGISTRATION_NUMBER/CERTIFICATE_OF_INCORPORATION_NUMBER）。必填。
+	Type string `json:"type"`
+	// Value 证件号码。必填。
+	Value string `json:"value"`
 }
 
 // NextAction represents next action information.
@@ -206,12 +234,60 @@ type NextAction struct {
 	RemainingAttempts int32  `json:"remaining_attempts,omitempty"`
 	Type              string `json:"type,omitempty"`
 	VerificationType  string `json:"verification_type,omitempty"`
+	// CandidateAccounts 候选账户列表（账户匹配歧义时返回）。可选。
+	CandidateAccounts []CandidateAccount `json:"candidate_accounts,omitempty"`
+}
+
+// CandidateAccount 表示账户匹配歧义时的候选账户。
+type CandidateAccount struct {
+	// AccountIdentity 候选账户唯一标识。可选。
+	AccountIdentity string `json:"account_identity,omitempty"`
+	// BankCountryCode 银行国家代码（ISO 3166-2）。可选。
+	BankCountryCode string `json:"bank_country_code,omitempty"`
+	// Currency 账户币种。可选。
+	Currency sdk.Currency `json:"currency,omitempty"`
+	// EntityType 账户实体类型。可选。
+	EntityType string `json:"entity_type,omitempty"`
+	// FinancialInstitutionName 金融机构名称。可选。
+	FinancialInstitutionName string `json:"financial_institution_name,omitempty"`
+	// IBAN 国际银行账号。可选。
+	IBAN string `json:"iban,omitempty"`
+	// Name 账户名称。可选。
+	Name string `json:"name,omitempty"`
+	// Number 账号。可选。
+	Number string `json:"number,omitempty"`
+	// SortCode 英国排序代码。可选。
+	SortCode string `json:"sort_code,omitempty"`
+	// Type 账户类型。可选。
+	Type string `json:"type,omitempty"`
 }
 
 // PlaidInfo represents Plaid connection information.
 // PlaidInfo Plaid连接信息。
 type PlaidInfo struct {
 	PublicToken string `json:"public_token"`
+	// Account Plaid 账户信息。必填（创建关联账户时）。
+	Account *PlaidAccount `json:"account,omitempty"`
+	// Institution Plaid 机构信息。必填（创建关联账户时）。
+	Institution *PlaidInstitution `json:"institution,omitempty"`
+}
+
+// PlaidAccount 表示 Plaid 账户信息。
+type PlaidAccount struct {
+	// ID Plaid 账户 ID。必填。
+	ID string `json:"id"`
+	// Mask 账户掩码。必填。
+	Mask string `json:"mask"`
+	// Name 账户名称。必填。
+	Name string `json:"name"`
+}
+
+// PlaidInstitution 表示 Plaid 机构信息。
+type PlaidInstitution struct {
+	// ID Plaid 机构 ID。必填。
+	ID string `json:"id"`
+	// Name 机构名称。必填。
+	Name string `json:"name"`
 }
 
 // TrueLayerInfo represents TrueLayer connection information.
@@ -297,6 +373,9 @@ type LinkedAccount struct {
 	// EGiro contains EGiro connection information. Optional.
 	// EGiro EGiro连接信息。可选。
 	EGiro *EGiroInfo `json:"egiro,omitempty"`
+	// SupportedCurrencies is the list of supported currency codes. Required.
+	// SupportedCurrencies 支持的货币代码列表。必填。
+	SupportedCurrencies []string `json:"supported_currencies"`
 }
 
 // CreateLinkedAccountRequest represents the request to create a linked account.
@@ -385,5 +464,156 @@ func (s *Service) GetLinkedAccount(ctx context.Context, id string, opts ...sdk.R
 func (s *Service) ListLinkedAccounts(ctx context.Context, opts ...sdk.RequestOption) (*sdk.ListResult[LinkedAccount], error) {
 	var resp sdk.ListResult[LinkedAccount]
 	err := s.doer.Do(ctx, "GET", "/api/v1/linked_accounts", nil, &resp, opts...)
+	return &resp, err
+}
+
+// LinkedAccountAuthRequest 关联账户授权请求（按渠道二选一）。
+type LinkedAccountAuthRequest struct {
+	// Type 授权渠道类型（plaid/truelayer/egiro）。必填。
+	Type string `json:"type"`
+	// Egiro EGiro 授权参数。可选。
+	Egiro map[string]any `json:"egiro,omitempty"`
+	// Plaid Plaid 授权参数。可选。
+	Plaid map[string]any `json:"plaid,omitempty"`
+	// TrueLayer TrueLayer 授权参数。可选。
+	TrueLayer map[string]any `json:"truelayer,omitempty"`
+}
+
+// LinkedAccountAuthResponse 授权/刷新响应（按渠道返回授权链接或令牌）。
+type LinkedAccountAuthResponse struct {
+	// Egiro EGiro 授权信息。可选。
+	Egiro *EgiroAuthInfo `json:"egiro,omitempty"`
+	// Plaid Plaid 授权信息。可选。
+	Plaid *PlaidAuthInfo `json:"plaid,omitempty"`
+	// TrueLayer TrueLayer 授权信息。可选。
+	TrueLayer map[string]any `json:"truelayer,omitempty"`
+}
+
+// EgiroAuthInfo 表示 EGiro 授权信息。
+type EgiroAuthInfo struct {
+	// AuthURL 授权跳转地址。可选。
+	AuthURL string `json:"auth_url,omitempty"`
+}
+
+// PlaidAuthInfo 表示 Plaid 授权信息。
+type PlaidAuthInfo struct {
+	// ExpiresAt link_token 过期时间。可选。
+	ExpiresAt string `json:"expires_at,omitempty"`
+	// LinkToken Plaid Link 令牌。可选。
+	LinkToken string `json:"link_token,omitempty"`
+}
+
+// CompleteLinkedAccountAuthRequest 完成关联账户授权请求。
+type CompleteLinkedAccountAuthRequest struct {
+	// Type 授权渠道类型。必填。
+	Type string `json:"type"`
+	// AuthID 授权标识符。可选。
+	AuthID string `json:"auth_id,omitempty"`
+	// AuthReference 授权引用。可选。
+	AuthReference string `json:"auth_reference,omitempty"`
+	// Code 授权码。可选。
+	Code string `json:"code,omitempty"`
+	// State 授权状态值。可选。
+	State int64 `json:"state,omitempty"`
+}
+
+// ConfirmLinkedAccountRequest 确认关联账户请求。
+type ConfirmLinkedAccountRequest struct {
+	// AccountIdentity 候选账户唯一标识（来自 next_action.candidate_accounts）。必填。
+	AccountIdentity string `json:"account_identity"`
+}
+
+// VerifyLinkedAccountMicrodepositsRequest 验证小额打款请求。
+type VerifyLinkedAccountMicrodepositsRequest struct {
+	// Amounts 收到的两笔小额打款金额列表。必填。
+	Amounts []float64 `json:"amounts"`
+}
+
+// LinkedAccountBalance 关联账户余额。
+type LinkedAccountBalance struct {
+	// AvailableAmount 可用金额。可选。
+	AvailableAmount float64 `json:"available_amount,omitempty"`
+	// Currency 货币代码。可选。
+	Currency sdk.Currency `json:"currency,omitempty"`
+}
+
+// AuthLinkedAccount initiates linked account authorization.
+// AuthLinkedAccount 发起关联账户授权。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/auth.md
+func (s *Service) AuthLinkedAccount(ctx context.Context, req *LinkedAccountAuthRequest, opts ...sdk.RequestOption) (*LinkedAccountAuthResponse, error) {
+	var resp LinkedAccountAuthResponse
+	err := s.doer.Do(ctx, "POST", "/api/v1/linked_accounts/auth", req, &resp, opts...)
+	return &resp, err
+}
+
+// CompleteLinkedAccountAuth completes linked account authorization.
+// CompleteLinkedAccountAuth 完成关联账户授权（返回布尔结果）。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/complete_auth.md
+func (s *Service) CompleteLinkedAccountAuth(ctx context.Context, id string, req *CompleteLinkedAccountAuthRequest, opts ...sdk.RequestOption) (bool, error) {
+	var resp bool
+	err := s.doer.Do(ctx, "POST", "/api/v1/linked_accounts/"+id+"/complete_auth", req, &resp, opts...)
+	return resp, err
+}
+
+// ConfirmLinkedAccount confirms a linked account.
+// ConfirmLinkedAccount 确认关联账户（解决账户匹配歧义，返回简单字符串）。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/confirm.md
+func (s *Service) ConfirmLinkedAccount(ctx context.Context, id string, req *ConfirmLinkedAccountRequest, opts ...sdk.RequestOption) (string, error) {
+	var resp string
+	err := s.doer.Do(ctx, "POST", "/api/v1/linked_accounts/"+id+"/confirm", req, &resp, opts...)
+	return resp, err
+}
+
+// SuspendLinkedAccount suspends a linked account.
+// SuspendLinkedAccount 暂停关联账户（返回布尔结果）。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/suspend.md
+func (s *Service) SuspendLinkedAccount(ctx context.Context, id string, opts ...sdk.RequestOption) (bool, error) {
+	var resp bool
+	err := s.doer.Do(ctx, "POST", "/api/v1/linked_accounts/"+id+"/suspend", nil, &resp, opts...)
+	return resp, err
+}
+
+// VerifyLinkedAccountMicrodeposits verifies microdeposit amounts of a linked account.
+// VerifyLinkedAccountMicrodeposits 验证关联账户的小额打款金额。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/verify_microdeposits.md
+func (s *Service) VerifyLinkedAccountMicrodeposits(ctx context.Context, id string, req *VerifyLinkedAccountMicrodepositsRequest, opts ...sdk.RequestOption) (*LinkedAccount, error) {
+	var resp LinkedAccount
+	err := s.doer.Do(ctx, "POST", "/api/v1/linked_accounts/"+id+"/verify_microdeposits", req, &resp, opts...)
+	return &resp, err
+}
+
+// CreateLinkedAccountMandate creates a mandate for a linked account.
+// CreateLinkedAccountMandate 为关联账户创建授权委托。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/mandate.md
+func (s *Service) CreateLinkedAccountMandate(ctx context.Context, id string, req *Mandate, opts ...sdk.RequestOption) (*Mandate, error) {
+	var resp Mandate
+	err := s.doer.Do(ctx, "POST", "/api/v1/linked_accounts/"+id+"/mandate", req, &resp, opts...)
+	return &resp, err
+}
+
+// GetLinkedAccountMandate retrieves the mandate of a linked account.
+// GetLinkedAccountMandate 查询关联账户的授权委托。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/retrieve_mandate.md
+func (s *Service) GetLinkedAccountMandate(ctx context.Context, id string, opts ...sdk.RequestOption) (*Mandate, error) {
+	var resp Mandate
+	err := s.doer.Do(ctx, "GET", "/api/v1/linked_accounts/"+id+"/mandate", nil, &resp, opts...)
+	return &resp, err
+}
+
+// GetLinkedAccountBalances retrieves balances of a linked account.
+// GetLinkedAccountBalances 查询关联账户余额。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/balances.md
+func (s *Service) GetLinkedAccountBalances(ctx context.Context, id string, opts ...sdk.RequestOption) (*sdk.ListResult[LinkedAccountBalance], error) {
+	var resp sdk.ListResult[LinkedAccountBalance]
+	err := s.doer.Do(ctx, "GET", "/api/v1/linked_accounts/"+id+"/balances", nil, &resp, opts...)
+	return &resp, err
+}
+
+// RefreshLinkedAccountAuth refreshes linked account authorization.
+// RefreshLinkedAccountAuth 刷新关联账户授权（用于授权过期后重新获取链接）。
+// 官方文档: https://www.airwallex.com/docs/api/core_resources/linked_accounts/refresh.md
+func (s *Service) RefreshLinkedAccountAuth(ctx context.Context, id string, req *LinkedAccountAuthRequest, opts ...sdk.RequestOption) (*LinkedAccountAuthResponse, error) {
+	var resp LinkedAccountAuthResponse
+	err := s.doer.Do(ctx, "POST", "/api/v1/linked_accounts/"+id+"/auth", req, &resp, opts...)
 	return &resp, err
 }

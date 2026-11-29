@@ -41,20 +41,37 @@ const (
 	ExpenseCardTxStatusReversed   ExpenseCardTransactionStatus = "REVERSED"
 )
 
+// ExpenseCardType represents whether the expense was made using a company card or an employee card.
+// ExpenseCardType 费用卡片类型（公司卡/员工卡）。
+type ExpenseCardType = string
+
+const (
+	// ExpenseCardTypeCompany 公司卡。
+	ExpenseCardTypeCompany ExpenseCardType = "COMPANY"
+	// ExpenseCardTypeEmployee 员工卡。
+	ExpenseCardTypeEmployee ExpenseCardType = "EMPLOYEE"
+)
+
 // Expense represents an expense.
 // Expense 表示费用。
 type Expense struct {
-	ID                        string                     `json:"id"`
-	AccountID                 string                     `json:"account_id"`
-	LegalEntityID             string                     `json:"legal_entity_id"`
-	CardID                    string                     `json:"card_id"`
-	Status                    ExpenseStatus              `json:"status"`
-	CardTransaction           ExpenseCardTransaction     `json:"card_transaction"`
-	SyncStatus                ExpenseSyncStatus          `json:"sync_status"`
-	BillingCurrency           string                     `json:"billing_currency"`
-	BillingAmount             string                     `json:"billing_amount"`
-	Description               string                     `json:"description,omitempty"`
-	Merchant                  string                     `json:"merchant,omitempty"`
+	ID              string                 `json:"id"`
+	AccountID       string                 `json:"account_id"`
+	LegalEntityID   string                 `json:"legal_entity_id"`
+	CardID          string                 `json:"card_id"`
+	Status          ExpenseStatus          `json:"status"`
+	CardTransaction ExpenseCardTransaction `json:"card_transaction"`
+	SyncStatus      ExpenseSyncStatus      `json:"sync_status"`
+	BillingCurrency string                 `json:"billing_currency"`
+	BillingAmount   string                 `json:"billing_amount"`
+	// CardType 费用卡片类型（公司卡/员工卡，2026-08-21 版新增）。
+	CardType    ExpenseCardType `json:"card_type"`
+	Description string          `json:"description,omitempty"`
+	Merchant    string          `json:"merchant,omitempty"`
+	// InvoiceNumber 发票号（2026-08-21 版新增）。可选。
+	InvoiceNumber string `json:"invoice_number,omitempty"`
+	// Attendees 费用参与者列表（内部员工与外部宾客，2026-08-21 版新增）。可选。
+	Attendees                 []ExpenseAttendee          `json:"attendees,omitempty"`
 	Approvers                 []string                   `json:"approvers"`
 	CreatedAt                 string                     `json:"created_at"`
 	UpdatedAt                 string                     `json:"updated_at"`
@@ -65,12 +82,25 @@ type Expense struct {
 	Comments                  []Comment                  `json:"comments"`
 }
 
+// ExpenseAttendee represents an attendee of an expense.
+// ExpenseAttendee 费用参与者（内部员工或外部宾客）。
+type ExpenseAttendee struct {
+	// External 是否为组织外部宾客。必填。
+	External bool `json:"external"`
+	// Name 参与者姓名。必填。
+	Name string `json:"name"`
+	// Email 参与者邮箱（仅内部员工有）。可选。
+	Email string `json:"email,omitempty"`
+}
+
 // ExpenseCardTransaction represents card transaction details.
 // ExpenseCardTransaction 卡交易详情。
 type ExpenseCardTransaction struct {
 	Status   ExpenseCardTransactionStatus `json:"status"`
 	Amount   string                       `json:"amount"`
 	Currency string                       `json:"currency"`
+	// CardTransactionID 卡片交易编号。
+	CardTransactionID string `json:"card_transaction_id,omitempty"`
 }
 
 // ExpenseLineItem represents an expense line item.
@@ -92,11 +122,16 @@ type SyncExpenseRequest struct {
 // ListExpensesRequest 费用列表查询参数。
 type ListExpensesRequest struct {
 	Page          string   `json:"page,omitempty"`
+	PageSize      int32    `json:"page_size,omitempty"`
 	FromCreatedAt string   `json:"from_created_at,omitempty"`
 	ToCreatedAt   string   `json:"to_created_at,omitempty"`
 	Status        []string `json:"status,omitempty"`
 	SyncStatus    []string `json:"sync_status,omitempty"`
 	LegalEntityID string   `json:"legal_entity_id,omitempty"`
+	// CardType 按卡片类型过滤（COMPANY 公司卡 / EMPLOYEE 员工卡，2026-08-21 版新增）。可选。
+	CardType []ExpenseCardType `json:"card_type,omitempty"`
+	// CardTransaction 按卡交易状态过滤（AUTHORIZED/CLEARED/DECLINED/REVERSED，2026-08-21 版新增）。可选。
+	CardTransaction []ExpenseCardTransactionStatus `json:"card_transaction,omitempty"`
 }
 
 // ListExpensesResponse represents an expense list response with cursor pagination.
@@ -135,4 +170,95 @@ func (s *Service) SyncExpense(ctx context.Context, id string, req *SyncExpenseRe
 }
 
 // --- Deprecated ---
-// CreateExpense / UpdateExpense 已移除。官方 API 仅支持 List/Get/Sync，不支持创建和更新费用。
+// CreateExpense 已移除。官方 API 不支持通过 API 创建费用（费用由卡交易产生）；
+// UpdateExpense 已恢复（2026-08-21 版新增 POST /spend/expenses/{id}/update，见 UpdateExpense）。
+
+// UpdateExpenseRequest 修改费用请求（2026-08-21 版新增接口）。
+type UpdateExpenseRequest struct {
+	// Attendees 费用参与者列表。可选。
+	Attendees []ExpenseAttendee `json:"attendees,omitempty"`
+	// Description 描述。可选。
+	Description string `json:"description,omitempty"`
+	// InvoiceNumber 发票号。可选。
+	InvoiceNumber string `json:"invoice_number,omitempty"`
+	// Merchant 商户名称。可选。
+	Merchant string `json:"merchant,omitempty"`
+}
+
+// UpdateExpense updates an expense.
+// UpdateExpense 修改费用（参与者/描述/发票号/商户）。
+// 官方文档: https://www.airwallex.com/docs/api/spend/expenses/update.md
+func (s *Service) UpdateExpense(ctx context.Context, id string, req *UpdateExpenseRequest, opts ...sdk.RequestOption) (*Expense, error) {
+	var resp Expense
+	err := s.doer.Do(ctx, "POST", "/api/v1/spend/expenses/"+id+"/update", req, &resp, opts...)
+	return &resp, err
+}
+
+// ExpenseLineItemInput 新增费用行项输入。
+type ExpenseLineItemInput struct {
+	// AccountingFieldSelections 会计字段选择列表。可选。
+	AccountingFieldSelections []AccountingFieldSelection `json:"accounting_field_selections,omitempty"`
+	// Description 描述。可选。
+	Description string `json:"description,omitempty"`
+	// TransactionAmount 交易金额（十进制字符串）。必填。
+	TransactionAmount string `json:"transaction_amount"`
+}
+
+// AddExpenseLineItemsRequest 新增费用行项请求。
+type AddExpenseLineItemsRequest struct {
+	// LineItems 行项目列表。必填。
+	LineItems []ExpenseLineItemInput `json:"line_items"`
+	// RequestID 请求唯一标识符。必填。
+	RequestID string `json:"request_id"`
+}
+
+// AddExpenseLineItems adds line items to an expense.
+// AddExpenseLineItems 为费用新增行项目。
+// 官方文档: https://www.airwallex.com/docs/api/spend/expenses/add_line_items.md
+func (s *Service) AddExpenseLineItems(ctx context.Context, id string, req *AddExpenseLineItemsRequest, opts ...sdk.RequestOption) (*Expense, error) {
+	var resp Expense
+	err := s.doer.Do(ctx, "POST", "/api/v1/spend/expenses/"+id+"/add_line_items", req, &resp, opts...)
+	return &resp, err
+}
+
+// UpdateExpenseLineItemInput 更新费用行项输入。
+type UpdateExpenseLineItemInput struct {
+	// ID 行项目唯一标识符。必填。
+	ID string `json:"id"`
+	// AccountingFieldSelections 会计字段选择列表。可选。
+	AccountingFieldSelections []AccountingFieldSelection `json:"accounting_field_selections,omitempty"`
+	// Description 描述。可选。
+	Description string `json:"description,omitempty"`
+	// TransactionAmount 交易金额（十进制字符串）。可选。
+	TransactionAmount string `json:"transaction_amount,omitempty"`
+}
+
+// UpdateExpenseLineItemsRequest 更新费用行项请求。
+type UpdateExpenseLineItemsRequest struct {
+	// LineItems 行项目列表。必填。
+	LineItems []UpdateExpenseLineItemInput `json:"line_items"`
+}
+
+// UpdateExpenseLineItems updates line items on an expense.
+// UpdateExpenseLineItems 更新费用行项目。
+// 官方文档: https://www.airwallex.com/docs/api/spend/expenses/update_line_items.md
+func (s *Service) UpdateExpenseLineItems(ctx context.Context, id string, req *UpdateExpenseLineItemsRequest, opts ...sdk.RequestOption) (*Expense, error) {
+	var resp Expense
+	err := s.doer.Do(ctx, "POST", "/api/v1/spend/expenses/"+id+"/update_line_items", req, &resp, opts...)
+	return &resp, err
+}
+
+// DeleteExpenseLineItemsRequest 删除费用行项请求。
+type DeleteExpenseLineItemsRequest struct {
+	// LineItemIDs 行项目唯一标识符列表。必填。
+	LineItemIDs []string `json:"line_item_ids"`
+}
+
+// DeleteExpenseLineItems deletes line items from an expense.
+// DeleteExpenseLineItems 删除费用行项目。
+// 官方文档: https://www.airwallex.com/docs/api/spend/expenses/delete_line_items.md
+func (s *Service) DeleteExpenseLineItems(ctx context.Context, id string, req *DeleteExpenseLineItemsRequest, opts ...sdk.RequestOption) (*Expense, error) {
+	var resp Expense
+	err := s.doer.Do(ctx, "POST", "/api/v1/spend/expenses/"+id+"/delete_line_items", req, &resp, opts...)
+	return &resp, err
+}

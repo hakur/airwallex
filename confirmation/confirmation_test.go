@@ -32,15 +32,17 @@ func TestConfirmationLetterCreate(t *testing.T) {
 	svc := testClient.Confirmation()
 
 	// 获取一个真实的存款 ID 作为交易 ID（确认函需要真实的存款或转账交易）
-	deposits, err := testClient.Core().ListDeposits(ctx, &core.ListDepositsRequest{PageSize: 1})
-	if err != nil || len(deposits) == 0 {
+	// 分页参数成对提供且 page_size 需大于最小值 10
+	deposits, err := testClient.Core().ListDeposits(ctx, &core.ListDepositsRequest{PageNum: 0, PageSize: 10})
+	require.NoError(t, err, "list deposits failed")
+	if len(deposits.Items) == 0 {
 		t.Logf("no deposits available in sandbox, skipping confirmation letter test")
 		return
 	}
 
 	err = svc.CreateConfirmationLetter(ctx, &confirmation.CreateConfirmationLetterRequest{
 		Format:        "STANDARD",
-		TransactionID: deposits[0].ID,
+		TransactionID: deposits.Items[0].ID,
 	})
 	if err != nil {
 		// 沙箱环境或无权限时返回 401/400 是可接受的
