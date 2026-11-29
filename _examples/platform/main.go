@@ -14,7 +14,7 @@ func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
 	// 平台商户使用自己的密钥初始化
-	client, err := airwallex.NewFromEnv("../../.env", sdk.WithBaseURL(sdk.SandboxURL), sdk.WithDebug(true))
+	client, err := airwallex.NewFromEnv(sdk.ResolveEnvPath(), sdk.WithBaseURL(sdk.SandboxURL), sdk.WithDebug(true))
 	if err != nil {
 		slog.Error("创建客户端失败", "error", err)
 		os.Exit(1)

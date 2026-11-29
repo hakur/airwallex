@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	client, err := airwallex.NewFromEnv("../../.env",
+	client, err := airwallex.NewFromEnv(sdk.ResolveEnvPath(),
 		sdk.WithBaseURL(sdk.SandboxURL),
 	)
 	if err != nil {

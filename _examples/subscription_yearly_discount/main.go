@@ -17,7 +17,7 @@ import (
 func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
-	client, err := airwallex.NewFromEnv("../../.env",
+	client, err := airwallex.NewFromEnv(sdk.ResolveEnvPath(),
 		sdk.WithBaseURL(sdk.SandboxURL),
 		sdk.WithDebug(true),
 	)

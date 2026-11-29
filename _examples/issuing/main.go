@@ -14,7 +14,7 @@ import (
 func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
-	client, err := airwallex.NewFromEnv("../../.env", sdk.WithBaseURL(sdk.SandboxURL))
+	client, err := airwallex.NewFromEnv(sdk.ResolveEnvPath(), sdk.WithBaseURL(sdk.SandboxURL))
 	if err != nil {
 		slog.Error("创建客户端失败", "error", err)
 		os.Exit(1)
@@ -110,5 +110,67 @@ func main() {
 	slog.Info("卡片数量", "count", len(cards.Items))
 	for _, c := range cards.Items {
 		slog.Info("卡片", "id", c.ID, "brand", c.Brand, "status", c.Status)
+	}
+
+	// 授权与卡交易链路：依赖真实卡交易（沙箱无法用 API 造出授权记录），
+	// 单元测试只覆盖列表与负例，此处演示有交易时的完整用法
+	slog.Info("列出发卡授权")
+	auths, err := svc.ListAuthorizations(ctx)
+	if err != nil {
+		slog.Warn("列出发卡授权失败", "error", err)
+		return
+	}
+	if len(auths.Items) == 0 {
+		slog.Warn("没有发卡授权记录（需真实卡交易），结束示例")
+		return
+	}
+	slog.Info("发卡授权", "transaction_id", auths.Items[0].TransactionID, "status", auths.Items[0].Status)
+	if detail, err := svc.GetAuthorization(ctx, auths.Items[0].TransactionID); err != nil {
+		slog.Warn("获取授权详情失败", "error", err)
+	} else {
+		slog.Info("授权详情", "transaction_id", detail.TransactionID)
+	}
+
+	// 卡交易争议：以卡交易事件编号标识（2026-08-21 版起）
+	slog.Info("列出卡交易事件")
+	events, err := svc.ListCardTransactionEvents(ctx)
+	if err != nil || len(events.Items) == 0 {
+		slog.Warn("没有卡交易事件，跳过争议链路", "error", err)
+		return
+	}
+	eventID := events.Items[0].ID
+	slog.Info("卡交易事件", "id", eventID)
+
+	dispute, err := svc.CreateTransactionDispute(ctx, &issuing.CreateTransactionDisputeRequest{
+		RequestID:              "td-req-" + time.Now().Format("20060102150405"),
+		CardTransactionEventID: eventID,
+		Amount:                 10.0,
+		Reason:                 issuing.DisputeReasonOther,
+	})
+	if err != nil {
+		slog.Warn("创建争议失败（事件可能已超出争议窗口）", "error", err)
+		return
+	}
+	slog.Info("争议已创建", "id", dispute.ID, "status", dispute.Status)
+
+	if updated, err := svc.UpdateTransactionDispute(ctx, dispute.ID, &issuing.UpdateTransactionDisputeRequest{
+		RequestID: "td-upd-" + time.Now().Format("20060102150405"),
+		Notes:     "evidence attached",
+	}); err != nil {
+		slog.Warn("更新争议失败", "error", err)
+	} else {
+		slog.Info("争议已更新", "id", updated.ID)
+	}
+
+	if submitted, err := svc.SubmitTransactionDispute(ctx, dispute.ID); err != nil {
+		slog.Warn("提交争议失败", "error", err)
+	} else {
+		slog.Info("争议已提交", "id", submitted.ID, "status", submitted.Status)
+	}
+
+	if cancelled, err := svc.CancelTransactionDispute(ctx, dispute.ID); err != nil {
+		slog.Warn("取消争议失败", "error", err)
+	} else {
+		slog.Info("争议已取消", "id", cancelled.ID, "status", cancelled.Status)
 	}
 }

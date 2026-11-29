@@ -11,7 +11,7 @@ import (
 )
 
 func main() {
-	client, err := airwallex.NewFromEnv("../../.env", sdk.WithBaseURL(sdk.SandboxURL))
+	client, err := airwallex.NewFromEnv(sdk.ResolveEnvPath(), sdk.WithBaseURL(sdk.SandboxURL))
 	if err != nil {
 		slog.Error("创建客户端失败", "error", err)
 		return
@@ -48,19 +48,17 @@ func main() {
 		slog.Info("  详情", "account_name", ga.AccountName, "bank", ga.BankName)
 	}
 
-	// 创建全球账户（例如：美元账户）
+	// 创建全球账户（例如：美元账户，LOCAL 入账）
 	slog.Info("=== 创建全球账户 ===")
 	created, err := svc.CreateGlobalAccount(ctx, &core.CreateGlobalAccountRequest{
 		RequestID:   "ga-req-" + time.Now().Format("20060102150405"),
-		Currency:    sdk.CurrencyUSD,
 		CountryCode: sdk.CountryCodeUS,
+		RequiredFeatures: []core.GlobalAccountRequiredFeature{
+			{Currency: sdk.CurrencyUSD, TransferMethod: core.TransferMethodLocal},
+		},
 	})
 	if err != nil {
-		if sdk.IsBadRequest(err) {
-			slog.Warn("创建全球账户请求参数不合法（可能需要额外的 required_features 参数）", "error", err)
-		} else {
-			slog.Warn("创建全球账户失败", "error", err)
-		}
+		slog.Warn("创建全球账户失败", "error", err)
 		return
 	}
 	slog.Info("创建全球账户", "id", created.ID)
@@ -71,16 +69,7 @@ func main() {
 	slog.Info("  银行", "bank", created.BankName)
 	slog.Info("  SWIFT", "swift", created.BankSwiftCode)
 
-	// 获取银行详情
-	slog.Info("=== 获取账户银行详情 ===")
-	bankDetails, err := svc.GetGlobalAccountBankDetails(ctx, created.ID)
-	if err != nil {
-		if sdk.IsResourceNotFound(err) {
-			slog.Warn("全球账户银行详情不存在", "id", created.ID)
-		} else {
-			slog.Warn("获取银行详情失败", "error", err)
-		}
-	} else {
-		slog.Info("银行详情", "details", bankDetails)
-	}
+	// 银行收款信息已内嵌在账户对象中（account_number / institution / swift_code 等字段）
+	slog.Info("=== 账户银行详情（内嵌于账户对象） ===")
+	slog.Info("机构", "institution", created.Institution)
 }

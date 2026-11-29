@@ -23,7 +23,7 @@ import (
 func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
-	client, err := airwallex.NewFromEnv("../../.env",
+	client, err := airwallex.NewFromEnv(sdk.ResolveEnvPath(),
 		sdk.WithBaseURL(sdk.SandboxURL),
 		sdk.WithDebug(true),
 	)
@@ -219,7 +219,7 @@ func main() {
 	slog.Info("- 阶段二演示本地 webhook 签名验证与事件解析")
 	slog.Info("- 生产环境中应注册 webhook URL 到 Airwallex 后台")
 	slog.Info("- 签名验证是必须的安全步骤，验证失败说明请求可能被篡改")
-		slog.Info("- 事件类型通过 evt.Name 字段区分（如 payment_intent.succeeded）")
+	slog.Info("- 事件类型通过 evt.Name 字段区分（如 payment_intent.succeeded）")
 }
 
 // demoWebhookPayload 构造一个符合 Airwallex 规范的 webhook 回调 JSON（演示最大可能字段）。
@@ -230,12 +230,12 @@ func demoWebhookPayload(piID string, amount float64, currency string) []byte {
 		"created_at": time.Now().UTC().Format("2006-01-02T15:04:05Z"),
 		"data": map[string]any{
 			"object": map[string]any{
-				"id":       piID,
-				"status":   "SUCCEEDED",
-				"amount":   amount,
-				"currency": currency,
+				"id":                piID,
+				"status":            "SUCCEEDED",
+				"amount":            amount,
+				"currency":          currency,
 				"merchant_order_id": "order-cb-" + time.Now().Format("20060102150405"),
-				"type":             "retail",
+				"type":              "retail",
 				"order": map[string]any{
 					"cancellable":      true,
 					"created_at":       "2026-06-29T12:00:00Z",

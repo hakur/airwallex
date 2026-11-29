@@ -14,7 +14,7 @@ import (
 )
 
 func main() {
-	client, err := airwallex.NewFromEnv("../../.env",
+	client, err := airwallex.NewFromEnv(sdk.ResolveEnvPath(),
 		sdk.WithBaseURL(sdk.SandboxURL),
 	)
 	if err != nil {
@@ -169,6 +169,38 @@ func main() {
 
 	default:
 		slog.Info("支付状态，请检查 PaymentIntent 详情", "status", intent.Status)
+	}
+
+	// 争议与结算记录：依赖外部异步事件（shopper 通过银行发起争议 / T+1 结算批处理），
+	// 单元测试只覆盖列表与负例，此处演示有记录时的查询用法
+	slog.Info("=== 4. 查询支付争议 ===")
+	disputes, err := svc.ListPaymentDisputes(ctx)
+	if err != nil {
+		slog.Warn("列出支付争议失败", "error", err)
+	} else if len(disputes.Items) == 0 {
+		slog.Info("暂无支付争议（由 shopper 通过银行发起）")
+	} else {
+		d := disputes.Items[0]
+		detail, err := svc.GetPaymentDispute(ctx, d.ID)
+		if err != nil {
+			slog.Warn("获取争议详情失败", "error", err)
+		} else {
+			slog.Info("争议详情", "id", detail.ID, "status", detail.Status)
+		}
+	}
+
+	slog.Info("=== 5. 查询结算记录（API 仅提供列表端点） ===")
+	records, err := svc.ListSettlementRecords(ctx, &pa.ListSettlementRecordsRequest{
+		PageSize:        10,
+		PaymentIntentID: intent.ID,
+	})
+	if err != nil {
+		slog.Warn("列出结算记录失败", "error", err)
+	} else if len(records.Items) == 0 {
+		slog.Info("暂无结算记录（由 T+1 结算批处理产生）")
+	} else {
+		r := records.Items[0]
+		slog.Info("结算记录", "id", r.ID, "transaction_id", r.TransactionID, "amount", r.TransactionAmount)
 	}
 }
 

@@ -14,7 +14,7 @@ import (
 func main() {
 	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stdout, nil)))
 
-	client, err := airwallex.NewFromEnv("../../.env", sdk.WithBaseURL(sdk.SandboxURL))
+	client, err := airwallex.NewFromEnv(sdk.ResolveEnvPath(), sdk.WithBaseURL(sdk.SandboxURL))
 	if err != nil {
 		slog.Error("创建客户端失败", "error", err)
 		os.Exit(1)
@@ -45,6 +45,6 @@ func main() {
 	}
 	slog.Info("结算记录数", "count", len(settlements.Items))
 	for _, s := range settlements.Items {
-		slog.Info("结算记录", "id", s.ID, "amount", s.Amount, "currency", s.Currency, "status", s.Status)
+		slog.Info("结算记录", "settlement_id", s.SettlementID, "amount", s.Amount, "currency", s.Currency, "status", s.Status)
 	}
 }
