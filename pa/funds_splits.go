@@ -135,3 +135,18 @@ func (s *Service) ListFundsSplits(ctx context.Context, req *ListFundsSplitsReque
 	err := s.doer.Do(ctx, "GET", path, nil, &resp, opts...)
 	return &resp, err
 }
+
+// ReleaseFundsSplitRequest 释放资金拆分请求。
+type ReleaseFundsSplitRequest struct {
+	// RequestID 请求唯一标识符。必填。
+	RequestID string `json:"request_id"`
+}
+
+// ReleaseFundsSplit releases a funds split.
+// ReleaseFundsSplit 释放资金拆分。
+// 官方文档: https://www.airwallex.com/docs/api/payments/funds_splits/release.md
+func (s *Service) ReleaseFundsSplit(ctx context.Context, id string, req *ReleaseFundsSplitRequest, opts ...sdk.RequestOption) (*FundsSplit, error) {
+	var resp FundsSplit
+	err := s.doer.Do(ctx, "POST", "/api/v1/pa/funds_splits/"+id+"/release", req, &resp, opts...)
+	return &resp, err
+}

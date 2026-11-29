@@ -331,6 +331,12 @@ type PaymentMethodOptionsRequest struct {
 	// Card is the card payment method options.
 	// Card 卡支付方式选项。
 	Card *CardPaymentMethodOptions `json:"card,omitempty"`
+	// WechatPay 微信支付方式选项。可选。
+	WechatPay map[string]any `json:"wechatpay,omitempty"`
+	// Afterpay Afterpay 支付方式选项。可选。
+	Afterpay map[string]any `json:"afterpay,omitempty"`
+	// Klarna Klarna 支付方式选项。可选。
+	Klarna map[string]any `json:"klarna,omitempty"`
 }
 
 // NextActionType represents the next action type.
@@ -397,6 +403,25 @@ type NextAction struct {
 	// RemainingAttempts is the remaining retry attempts.
 	// RemainingAttempts 剩余重试次数。
 	RemainingAttempts int `json:"remaining_attempts,omitempty"`
+	// DCCData 动态货币转换（DCC）数据。可选。
+	DCCData *NextActionDCCData `json:"dcc_data,omitempty"`
+}
+
+// NextActionDCCData represents dynamic currency conversion data in next_action.
+// NextActionDCCData next_action 中的动态货币转换数据。
+type NextActionDCCData struct {
+	// Amount DCC 后的支付金额。可选。
+	Amount float64 `json:"amount,omitempty"`
+	// ClientRate DCC 的客户汇率。可选。
+	ClientRate float64 `json:"client_rate,omitempty"`
+	// Currency DCC 后的三字母支付货币代码。可选。
+	Currency string `json:"currency,omitempty"`
+	// CurrencyPair 支付意图货币与 DCC 货币组成的六字母对（方向代表 client_rate 兑换方向）。可选。
+	CurrencyPair string `json:"currency_pair,omitempty"`
+	// RateExpirationTime client_rate 过期时间（json 为 rate_expiry）。可选。
+	RateExpirationTime string `json:"rate_expiry,omitempty"`
+	// RateTimestamp client_rate 生成时间。可选。
+	RateTimestamp string `json:"rate_timestamp,omitempty"`
 }
 
 // PaymentIntent represents a payment intent.
@@ -431,9 +456,13 @@ type PaymentIntent struct {
 	CapturedAmount float64 `json:"captured_amount,omitempty"`
 	// OriginalAmount is the original amount. Optional.
 	// OriginalAmount 原始金额。可选。
+	// 实测备注（2026-11-22 沙箱采样，探针 temp/_scripts/response_probe）：
+	// 官方文档 2026-08-21 版未列出该字段，沙箱 PaymentIntent 响应亦未返回；
+	// 保留为向后兼容（历史版本或特定通道可能返回），新代码勿依赖。
 	OriginalAmount float64 `json:"original_amount,omitempty"`
 	// OriginalCurrency is the original currency code. Optional.
 	// OriginalCurrency 原始货币代码。可选。
+	// 实测备注同上：文档未列出、沙箱未返回，保留兼容。
 	OriginalCurrency sdk.Currency `json:"original_currency,omitempty"`
 	// CreatedAt is the creation time. Optional.
 	// CreatedAt 创建时间。可选。
@@ -449,15 +478,55 @@ type PaymentIntent struct {
 	NextAction *NextAction `json:"next_action,omitempty"`
 	// PaymentMethod is the payment method information. Optional.
 	// PaymentMethod 支付方式信息。可选。
+	// 实测备注（2026-11-22）：文档 2026-08-21 版未列出 PaymentIntent 顶层 payment_method，
+	// 沙箱响应亦未返回（渠道数据在 additional_info / latest_payment_attempt.payment_method）；
+	// 保留兼容，新代码应读取 LatestPaymentAttempt 或 AdditionalInfo。
 	PaymentMethod map[string]any `json:"payment_method,omitempty"`
 	// LatestPaymentAttempt is the latest payment attempt information. Optional.
 	// LatestPaymentAttempt 最新支付尝试信息。可选。
-	LatestPaymentAttempt map[string]any `json:"latest_payment_attempt,omitempty"`
+	LatestPaymentAttempt *PaymentAttempt `json:"latest_payment_attempt,omitempty"`
 	// AdditionalInfo 附加信息（渠道特定数据统一字段）。可选。
 	AdditionalInfo map[string]any `json:"additional_info,omitempty"`
 	// Customer is the customer information returned by the API. Optional.
 	// Customer 客户信息。可选。
 	Customer *CustomerResponse `json:"customer,omitempty"`
+	// CancellationReason 取消原因。可选。
+	CancellationReason string `json:"cancellation_reason,omitempty"`
+	// CancelledAt 取消时间。可选。
+	CancelledAt string `json:"cancelled_at,omitempty"`
+	// ConnectedAccountID 关联账户唯一标识符。可选。
+	ConnectedAccountID string `json:"connected_account_id,omitempty"`
+	// ConversionQuoteID 汇率转换报价唯一标识符。可选。
+	ConversionQuoteID string `json:"conversion_quote_id,omitempty"`
+	// FundsSplitData 资金拆分数据。可选。
+	FundsSplitData []map[string]any `json:"funds_split_data,omitempty"`
+	// InvoiceID 发票唯一标识符。可选。
+	InvoiceID string `json:"invoice_id,omitempty"`
+	// MerchantCategoryCode 商户类目码。可选。
+	MerchantCategoryCode string `json:"merchant_category_code,omitempty"`
+	// MerchantWebsiteURL 商户网站地址。可选。
+	MerchantWebsiteURL string `json:"merchant_website_url,omitempty"`
+	// Metadata 元数据。可选。
+	Metadata map[string]any `json:"metadata,omitempty"`
+	// Order 订单信息。可选。
+	Order map[string]any `json:"order,omitempty"`
+	// PaymentConsent 支付授权信息。可选。
+	PaymentConsent *PaymentConsent `json:"payment_consent,omitempty"`
+	// PaymentConsentID 支付授权唯一标识符。可选。
+	PaymentConsentID string `json:"payment_consent_id,omitempty"`
+	// PaymentLinkID 支付链接唯一标识符。可选。
+	PaymentLinkID string `json:"payment_link_id,omitempty"`
+	// PaymentMethodOptions 支付方式选项。可选。
+	PaymentMethodOptions map[string]any `json:"payment_method_options,omitempty"`
+	// ReturnURL 认证/取消后跳转地址。可选。
+	ReturnURL string `json:"return_url,omitempty"`
+	// RiskControlOptions 风控选项。可选。
+	RiskControlOptions map[string]any `json:"risk_control_options,omitempty"`
+	// TriggeredBy 支付触发方（merchant/customer/agent）。可选。
+	TriggeredBy string `json:"triggered_by,omitempty"`
+	// MOREnabled 是否启用商户发起交易（merchant-on-record）。可选。
+	// 沙箱实测（2026-11-22）真实返回存在，官方文档 2026-08-21 版未列出。
+	MOREnabled bool `json:"mor_enabled,omitempty"`
 }
 
 // CustomerResponse represents customer information returned in PaymentIntent response.
@@ -498,6 +567,24 @@ type CreateOrderRequest struct {
 	// PrepaymentModel is the model of payment. Optional. One of FULL or PARTIAL.
 	// PrepaymentModel 支付模式。可选。取值为 PrepaymentModelFull 或 PrepaymentModelPartial。
 	PrepaymentModel PrepaymentModel `json:"prepayment_model,omitempty"`
+	// Type 订单类型。可选。
+	Type string `json:"type,omitempty"`
+	// Discount 折扣信息。可选。
+	Discount map[string]any `json:"discount,omitempty"`
+	// ForeignRetailerAmount 境外零售商金额。可选。
+	ForeignRetailerAmount float64 `json:"foreign_retailer_amount,omitempty"`
+	// Products 商品列表。可选。
+	Products []map[string]any `json:"products,omitempty"`
+	// Sellers 卖家列表。可选。
+	Sellers []map[string]any `json:"sellers,omitempty"`
+	// Shipping 配送信息。可选。
+	Shipping map[string]any `json:"shipping,omitempty"`
+	// Supplier 供应商信息。可选。
+	Supplier map[string]any `json:"supplier,omitempty"`
+	// Surcharge 附加费信息。可选。
+	Surcharge map[string]any `json:"surcharge,omitempty"`
+	// Tip 小费信息。可选。
+	Tip map[string]any `json:"tip,omitempty"`
 }
 
 // CreatePaymentIntentRequest is the request to create a payment intent.
@@ -564,6 +651,22 @@ type CreatePaymentIntentRequest struct {
 	// AdditionalInfo is additional information (unified field for channel-specific data). Optional.
 	// AdditionalInfo 附加信息（渠道特定数据统一字段）。可选。
 	AdditionalInfo map[string]any `json:"additional_info,omitempty"`
+	// ConnectedAccountID 关联账户唯一标识符。可选。
+	ConnectedAccountID string `json:"connected_account_id,omitempty"`
+	// Customer 内嵌客户信息。可选。
+	Customer *CustomerResponse `json:"customer,omitempty"`
+	// DeviceData 设备数据。可选。
+	DeviceData map[string]any `json:"device_data,omitempty"`
+	// ExternalRecurringData 外部周期扣款数据。可选。
+	ExternalRecurringData map[string]any `json:"external_recurring_data,omitempty"`
+	// FundsSplitData 资金拆分数据。可选。
+	FundsSplitData []map[string]any `json:"funds_split_data,omitempty"`
+	// MerchantCategoryCode 商户类目码。可选。
+	MerchantCategoryCode string `json:"merchant_category_code,omitempty"`
+	// MerchantWebsiteURL 商户网站地址。可选。
+	MerchantWebsiteURL string `json:"merchant_website_url,omitempty"`
+	// RiskControlOptions 风控选项。可选。
+	RiskControlOptions map[string]any `json:"risk_control_options,omitempty"`
 }
 
 // UpdatePaymentIntentRequest is the request to update a payment intent.
@@ -628,6 +731,14 @@ type UpdatePaymentIntentRequest struct {
 	// AdditionalInfo is additional information (unified field for channel-specific data). Optional.
 	// AdditionalInfo 附加信息（渠道特定数据统一字段）。可选。
 	AdditionalInfo map[string]any `json:"additional_info,omitempty"`
+	// ConversionQuoteID 汇率转换报价唯一标识符。可选。
+	ConversionQuoteID string `json:"conversion_quote_id,omitempty"`
+	// Customer 内嵌客户信息。可选。
+	Customer *CustomerResponse `json:"customer,omitempty"`
+	// MerchantOrderID 商户订单号。可选。
+	MerchantOrderID string `json:"merchant_order_id,omitempty"`
+	// MerchantWebsiteURL 商户网站地址。可选。
+	MerchantWebsiteURL string `json:"merchant_website_url,omitempty"`
 }
 
 // ConfirmPaymentIntentRequest is the request to confirm a payment intent.
@@ -684,6 +795,18 @@ type ConfirmPaymentIntentRequest struct {
 	// AdditionalInfo is additional information (unified field for channel-specific data). Optional.
 	// AdditionalInfo 附加信息（渠道特定数据统一字段）。可选。
 	AdditionalInfo map[string]any `json:"additional_info,omitempty"`
+	// AgenticPaymentData 智能体支付数据。可选。
+	AgenticPaymentData map[string]any `json:"agentic_payment_data,omitempty"`
+	// CustomerID 客户唯一标识符。可选。
+	CustomerID string `json:"customer_id,omitempty"`
+	// DeviceData 设备数据。可选。
+	DeviceData map[string]any `json:"device_data,omitempty"`
+	// ExternalRecurringData 外部周期扣款数据。可选。
+	ExternalRecurringData map[string]any `json:"external_recurring_data,omitempty"`
+	// FundsSplitData 资金拆分数据。可选。
+	FundsSplitData []map[string]any `json:"funds_split_data,omitempty"`
+	// TriggeredBy 支付触发方。可选。
+	TriggeredBy string `json:"triggered_by,omitempty"`
 }
 
 // CapturePaymentIntentRequest is the request to capture a payment intent.
@@ -698,6 +821,8 @@ type CapturePaymentIntentRequest struct {
 	// Metadata is additional metadata. Optional.
 	// Metadata 元数据。可选。
 	Metadata map[string]any `json:"metadata,omitempty"`
+	// FundsSplitData 资金拆分数据。可选。
+	FundsSplitData []map[string]any `json:"funds_split_data,omitempty"`
 }
 
 // CreatePaymentIntent creates a payment intent.
@@ -751,6 +876,8 @@ type CancelPaymentIntentRequest struct {
 	// RequestID is the unique request identifier. Required.
 	// RequestID 请求唯一标识符。必填。
 	RequestID string `json:"request_id"`
+	// CancellationReason 取消原因。可选。
+	CancellationReason string `json:"cancellation_reason,omitempty"`
 }
 
 // CancelPaymentIntent cancels a payment intent.
@@ -768,5 +895,43 @@ func (s *Service) CancelPaymentIntent(ctx context.Context, id string, req *Cance
 func (s *Service) ListPaymentIntents(ctx context.Context, opts ...sdk.RequestOption) (*sdk.ListResult[PaymentIntent], error) {
 	var resp sdk.ListResult[PaymentIntent]
 	err := s.doer.Do(ctx, "GET", "/api/v1/pa/payment_intents", nil, &resp, opts...)
+	return &resp, err
+}
+
+// ConfirmPaymentIntentContinueRequest 继续确认支付意图请求（多步验证的后续步骤）。
+type ConfirmPaymentIntentContinueRequest struct {
+	// RequestID 请求唯一标识符。必填。
+	RequestID string `json:"request_id"`
+	// CardPINData 卡 PIN 数据（需要 PIN 验证的通道）。可选。
+	CardPINData map[string]any `json:"card_pin_data,omitempty"`
+	// MicroDeposit 小额打款验证数据。可选。
+	MicroDeposit map[string]any `json:"micro_deposit,omitempty"`
+	// Type 继续确认的类型。可选。
+	Type string `json:"type,omitempty"`
+}
+
+// ConfirmPaymentIntentContinue continues a confirmed payment intent with additional data.
+// ConfirmPaymentIntentContinue 携带附加数据继续确认支付意图（如 PIN、小额打款验证）。
+// 官方文档: https://www.airwallex.com/docs/api/payments/payment_intents/confirm_continue.md
+func (s *Service) ConfirmPaymentIntentContinue(ctx context.Context, id string, req *ConfirmPaymentIntentContinueRequest, opts ...sdk.RequestOption) (*PaymentIntent, error) {
+	var resp PaymentIntent
+	err := s.doer.Do(ctx, "POST", "/api/v1/pa/payment_intents/"+id+"/confirm_continue", req, &resp, opts...)
+	return &resp, err
+}
+
+// IncrementAuthorizationRequest 追加授权请求（部分授权后增加金额）。
+type IncrementAuthorizationRequest struct {
+	// Amount 追加的金额。必填。
+	Amount float64 `json:"amount"`
+	// RequestID 请求唯一标识符。必填。
+	RequestID string `json:"request_id"`
+}
+
+// IncrementAuthorization increments an existing authorization amount.
+// IncrementAuthorization 追加授权金额（部分授权场景）。
+// 官方文档: https://www.airwallex.com/docs/api/payments/payment_intents/increment_authorization.md
+func (s *Service) IncrementAuthorization(ctx context.Context, id string, req *IncrementAuthorizationRequest, opts ...sdk.RequestOption) (*PaymentIntent, error) {
+	var resp PaymentIntent
+	err := s.doer.Do(ctx, "POST", "/api/v1/pa/payment_intents/"+id+"/increment_authorization", req, &resp, opts...)
 	return &resp, err
 }

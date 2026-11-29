@@ -43,14 +43,24 @@ type SplitSettlementIntentResponse struct {
 // ListPSPSettlementSplitsRequest represents parameters for listing PSP settlement splits.
 // ListPSPSettlementSplitsRequest 结算拆分列表查询参数。
 type ListPSPSettlementSplitsRequest struct {
-	Page     string `json:"page,omitempty"`
-	PageSize int32  `json:"page_size,omitempty"`
+	FromCreatedAt         string `json:"from_created_at,omitempty"`
+	ToCreatedAt           string `json:"to_created_at,omitempty"`
+	GlobalAccountID       string `json:"global_account_id,omitempty"`
+	HoldingAccountID      string `json:"holding_account_id,omitempty"`
+	Identifier            string `json:"identifier,omitempty"`
+	PageNum               int32  `json:"page_num,omitempty"`
+	PageSize              int32  `json:"page_size,omitempty"`
+	PSPSettlementIntentID string `json:"psp_settlement_intent_id,omitempty"`
+	SettlementType        string `json:"settlement_type,omitempty"`
+	Status                string `json:"status,omitempty"`
+	TargetAccountID       string `json:"target_account_id,omitempty"`
 }
 
 // ListPSPSettlementSplitsResponse represents a response listing PSP settlement splits.
 // ListPSPSettlementSplitsResponse 结算拆分列表响应。
 type ListPSPSettlementSplitsResponse struct {
 	Items      []PSPSettlementSplit `json:"items"`
+	HasMore    bool                 `json:"has_more,omitempty"`
 	PageAfter  string               `json:"page_after,omitempty"`
 	PageBefore string               `json:"page_before,omitempty"`
 }
@@ -91,12 +101,17 @@ func (s *Service) CancelPSPSettlementSplit(ctx context.Context, id string, opts 
 	return &resp, err
 }
 
+// ReleasePSPSettlementSplitRequest 释放结算拆分请求（request_id 必填，实测缺失会返回 field_required）。
+type ReleasePSPSettlementSplitRequest struct {
+	RequestID string `json:"request_id"`
+}
+
 // ReleasePSPSettlementSplit releases a PSP settlement split.
 // ReleasePSPSettlementSplit 释放 PSP 结算拆分。
 // 官方文档: https://www.airwallex.com/docs/api/scale/psp_settlement_splits/release.md
-func (s *Service) ReleasePSPSettlementSplit(ctx context.Context, id string, opts ...sdk.RequestOption) (*PSPSettlementSplit, error) {
+func (s *Service) ReleasePSPSettlementSplit(ctx context.Context, id string, req *ReleasePSPSettlementSplitRequest, opts ...sdk.RequestOption) (*PSPSettlementSplit, error) {
 	var resp PSPSettlementSplit
-	err := s.doer.Do(ctx, "POST", "/api/v1/psp_settlement_splits/"+id+"/release", nil, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/psp_settlement_splits/"+id+"/release", req, &resp, opts...)
 	return &resp, err
 }
 

@@ -100,14 +100,14 @@ type CardTransactionEvent struct {
 	// CardTransactionID 卡片交易ID。可选。
 	CardTransactionID string `json:"card_transaction_id,omitempty"`
 	// ConversionDetails contains conversion details. Optional.
-	// ConversionDetails 转换详情。可选。
-	ConversionDetails map[string]any `json:"conversion_details,omitempty"`
+	// ConversionDetails 币种转换详情。可选。
+	ConversionDetails *ConversionDetail `json:"conversion_details,omitempty"`
 	// CreatedAt is the creation time. Optional.
 	// CreatedAt 创建时间。可选。
 	CreatedAt string `json:"created_at,omitempty"`
 	// DigitalWalletToken contains digital wallet token information. Optional.
 	// DigitalWalletToken 数字钱包令牌信息。可选。
-	DigitalWalletToken map[string]any `json:"digital_wallet_token,omitempty"`
+	DigitalWalletToken *DigitalWalletTokenRef `json:"digital_wallet_token,omitempty"`
 	// ExpiryDate is the expiry date. Optional.
 	// ExpiryDate 到期日期。可选。
 	ExpiryDate string `json:"expiry_date,omitempty"`
@@ -115,8 +115,8 @@ type CardTransactionEvent struct {
 	// FailureReason 失败原因。可选。
 	FailureReason string `json:"failure_reason,omitempty"`
 	// FeeDetails contains fee details. Optional.
-	// FeeDetails 费用详情。可选。
-	FeeDetails []map[string]any `json:"fee_details,omitempty"`
+	// FeeDetails 费用详情列表。可选。
+	FeeDetails []FeeDetail `json:"fee_details,omitempty"`
 	// LifecycleID is the lifecycle ID. Optional.
 	// LifecycleID 生命周期ID。可选。
 	LifecycleID string `json:"lifecycle_id,omitempty"`
@@ -137,7 +137,7 @@ type CardTransactionEvent struct {
 	RetrievalRef string `json:"retrieval_ref,omitempty"`
 	// RiskDetails contains risk details. Optional.
 	// RiskDetails 风险详情。可选。
-	RiskDetails map[string]any `json:"risk_details,omitempty"`
+	RiskDetails *RiskDetail `json:"risk_details,omitempty"`
 	// Subtype is the event subtype. Optional.
 	// Subtype 子类型。可选。
 	Subtype CardTransactionEventSubtype `json:"subtype,omitempty"`
@@ -150,12 +150,76 @@ type CardTransactionEvent struct {
 	// TransactionCurrency is the transaction currency. Optional.
 	// TransactionCurrency 交易币种。可选。
 	TransactionCurrency sdk.Currency `json:"transaction_currency,omitempty"`
-	// TransactionDateTime is the transaction date and time. Optional.
-	// TransactionDateTime 交易日期时间。可选。
-	TransactionDateTime string `json:"transaction_date_time,omitempty"`
+	// TransactedAt is the transaction date and time. Optional.
+	// TransactedAt 交易时间（2026-08-21 版起替代 transaction_date_time）。可选。
+	TransactedAt string `json:"transacted_at,omitempty"`
+	// CardID is the unique card identifier. Optional.
+	// CardID 卡片唯一标识符。可选。
+	CardID string `json:"card_id,omitempty"`
+	// RemoteAuth contains remote authentication call result. Optional.
+	// RemoteAuth 远程认证调用结果（交易经 Remote Auth 处理时返回）。可选。
+	RemoteAuth *RemoteAuthData `json:"remote_auth,omitempty"`
 	// UpdatedAt is the update time. Optional.
 	// UpdatedAt 更新时间。可选。
 	UpdatedAt string `json:"updated_at,omitempty"`
+}
+
+// RemoteAuthData contains the result of a remote authentication call.
+// RemoteAuthData 远程认证调用结果。
+type RemoteAuthData struct {
+	// DefaultResponseUsed indicates whether the fallback action from the remote auth configuration was applied. Required.
+	// DefaultResponseUsed 是否应用了远程认证配置的兜底动作。必填。
+	DefaultResponseUsed bool `json:"default_response_used"`
+	// DurationMs is the response time of remote authorization in milliseconds. Required.
+	// DurationMs 远程认证响应耗时（毫秒）。必填。
+	DurationMs int32 `json:"duration_ms"`
+	// Reason is the reason for the remote authorization decision. Required.
+	// Reason 远程认证决策原因。必填。
+	Reason string `json:"reason"`
+	// Response is the response status of the remote auth call (AUTHORIZED/DECLINED). Required.
+	// Response 远程认证响应状态（AUTHORIZED/DECLINED）。必填。
+	Response string `json:"response"`
+	// TimedOut indicates whether the remote auth call timed out. Required.
+	// TimedOut 远程认证调用是否超时。必填。
+	TimedOut bool `json:"timed_out"`
+}
+
+// FeeDetail 表示交易费用明细（授权/交易/事件响应共用）。
+type FeeDetail struct {
+	// Amount 费用金额。可选。
+	Amount float64 `json:"amount,omitempty"`
+	// Currency 计费币种（3 字母 ISO-4217）。可选。
+	Currency sdk.Currency `json:"currency,omitempty"`
+	// Type 费用类型（如 ATM_ACCESS_FEE）。可选。
+	Type string `json:"type,omitempty"`
+}
+
+// RiskDetail 表示交易风险详情（授权/交易/事件响应共用）。
+type RiskDetail struct {
+	// RiskActionsPerformed 已执行的风险动作列表。可选。
+	RiskActionsPerformed []string `json:"risk_actions_performed,omitempty"`
+	// RiskFactors 风险因素列表。可选。
+	RiskFactors []string `json:"risk_factors,omitempty"`
+	// ThreeDSecureOutcome 3DS 认证结果（ATTEMPTED/AUTHENTICATED/FAILED/NOT_APPLICABLE/NOT_REQUESTED）。可选。
+	ThreeDSecureOutcome string `json:"three_dsecure_outcome,omitempty"`
+}
+
+// ConversionDetail 表示币种转换详情（计费币种与交易币种不一致时返回）。
+type ConversionDetail struct {
+	// FromCurrency 源币种（3 字母 ISO-4217）。可选。
+	FromCurrency sdk.Currency `json:"from_currency,omitempty"`
+	// Rate 含加价后的有效汇率（from -> to 方向）。可选。
+	Rate float64 `json:"rate,omitempty"`
+	// ToCurrency 目标币种（3 字母 ISO-4217）。可选。
+	ToCurrency sdk.Currency `json:"to_currency,omitempty"`
+}
+
+// DigitalWalletTokenRef 表示交易使用的数字钱包令牌。
+type DigitalWalletTokenRef struct {
+	// ID 数字令牌唯一标识符。可选。
+	ID string `json:"id,omitempty"`
+	// PaymentMethod 使用的支付方式（APPLE_PAY/GOOGLE_PAY/CARD_ON_FILE）。可选。
+	PaymentMethod string `json:"payment_method,omitempty"`
 }
 
 // ListCardTransactionEvents lists card transaction events.

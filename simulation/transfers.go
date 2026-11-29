@@ -45,6 +45,18 @@ type SimulatedTransfer struct {
 	Prepayment                *SimulatedTransferPrepayment      `json:"prepayment,omitempty"`
 	DispatchInfo              *SimulatedTransferDispatchInfo    `json:"dispatch_info,omitempty"`
 	ApplicationFees           []SimulatedTransferApplicationFee `json:"application_fees,omitempty"`
+	ApplicationFeeOptions     []ApplicationFeeOption            `json:"application_fee_options,omitempty"`
+}
+
+// ApplicationFeeOption represents an application fee option applied to a transfer.
+// ApplicationFeeOption 应用于转账的应用费用选项。
+type ApplicationFeeOption struct {
+	Amount     string         `json:"amount,omitempty"`
+	Currency   string         `json:"currency,omitempty"`
+	Metadata   map[string]any `json:"metadata,omitempty"`
+	Percentage string         `json:"percentage,omitempty"`
+	SourceType string         `json:"source_type,omitempty"`
+	Type       string         `json:"type,omitempty"`
 }
 
 // SimulatedTransferBeneficiary represents beneficiary information in a simulated transfer response.
@@ -86,6 +98,26 @@ type SimulatedTransferBankDetails struct {
 	SwiftCode            string `json:"swift_code,omitempty"`
 	LocalClearingSystem  string `json:"local_clearing_system,omitempty"`
 	BankAccountCategory  string `json:"bank_account_category,omitempty"`
+	// AccountNameAlias 账户名别名。
+	AccountNameAlias string `json:"account_name_alias,omitempty"`
+	// AccountRoutingType2 第二路由类型。
+	AccountRoutingType2 string `json:"account_routing_type2,omitempty"`
+	// AccountRoutingValue2 第二路由值。
+	AccountRoutingValue2 string `json:"account_routing_value2,omitempty"`
+	// BankBranch 支行名称。
+	BankBranch string `json:"bank_branch,omitempty"`
+	// BankState 银行所在州。
+	BankState string `json:"bank_state,omitempty"`
+	// BankStreetAddress 银行街道地址。
+	BankStreetAddress string `json:"bank_street_address,omitempty"`
+	// BindingMobileNumber 绑定手机号。
+	BindingMobileNumber string `json:"binding_mobile_number,omitempty"`
+	// Fingerprint 账户指纹。
+	Fingerprint string `json:"fingerprint,omitempty"`
+	// IntermediaryBankName 中间行名称。
+	IntermediaryBankName string `json:"intermediary_bank_name,omitempty"`
+	// IntermediaryBankSwiftCode 中间行 SWIFT 码。
+	IntermediaryBankSwiftCode string `json:"intermediary_bank_swift_code,omitempty"`
 }
 
 // SimulatedTransferDigitalWallet represents digital wallet details.
@@ -117,6 +149,8 @@ type SimulatedTransferFunding struct {
 	FailureReason   string `json:"failure_reason,omitempty"`
 	FundingSourceID string `json:"funding_source_id,omitempty"`
 	Status          string `json:"status,omitempty"`
+	// FailureDetails 失败详情（对象）。
+	FailureDetails map[string]any `json:"failure_details,omitempty"`
 }
 
 // SimulatedTransferConversion represents conversion information.

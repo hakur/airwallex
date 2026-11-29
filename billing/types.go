@@ -39,6 +39,8 @@ type Duration struct {
 type PaymentOptions struct {
 	// PaymentMethodTypes 支付方式类型列表。可选。
 	PaymentMethodTypes []string `json:"payment_method_types,omitempty"`
+	// PaymentMethodSave 支付方式保存配置。可选。
+	PaymentMethodSave *PaymentMethodSaveOptions `json:"payment_method_save,omitempty"`
 }
 
 // CouponRef represents a coupon reference.
@@ -117,12 +119,27 @@ type DefaultInvoiceTemplate struct {
 // PriceTier represents a pricing tier.
 // PriceTier 价格层级。
 type PriceTier struct {
+	// Level 层级序号（从 1 起）。必填。
+	Level int32 `json:"level"`
 	// FlatAmount 固定金额。可选。
 	FlatAmount float64 `json:"flat_amount,omitempty"`
+	// Lot 批量计费分组。可选。
+	Lot *Lot `json:"lot,omitempty"`
 	// UnitAmount 单价。可选。
 	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// UnitDescription 计费单位描述。可选。
+	UnitDescription string `json:"unit_description,omitempty"`
 	// UpperBound 上限。可选。
 	UpperBound float64 `json:"upper_bound,omitempty"`
+}
+
+// PaymentMethodSaveOptions represents settings for saving a payment method for future use.
+// PaymentMethodSaveOptions 保存支付方式供后续使用的配置。
+type PaymentMethodSaveOptions struct {
+	// Mode 保存模式（ENABLED/DISABLED/COLLECT_CONSENT）。可选。
+	Mode string `json:"mode,omitempty"`
+	// NextTriggeredBy 后续支付触发方（MERCHANT/CUSTOMER）。可选。
+	NextTriggeredBy string `json:"next_triggered_by,omitempty"`
 }
 
 // PageResponse represents a pagination response.
@@ -143,6 +160,200 @@ type ListResult[T any] struct {
 	PageBefore string `json:"page_before,omitempty"`
 	PageAfter  string `json:"page_after,omitempty"`
 	TotalCount int    `json:"total_count"`
+}
+
+// BillingCustomerSnapshot 账单客户快照（发票/结账响应内嵌）。
+type BillingCustomerSnapshot struct {
+	// Address 地址。可选。
+	Address *Address `json:"address,omitempty"`
+	// Email 电子邮箱。可选。
+	Email string `json:"email,omitempty"`
+	// Name 名称。可选。
+	Name string `json:"name,omitempty"`
+	// PhoneNumber 电话号码。可选。
+	PhoneNumber string `json:"phone_number,omitempty"`
+	// TaxIdentificationNumber 税务识别号。可选。
+	TaxIdentificationNumber string `json:"tax_identification_number,omitempty"`
+	// Type 客户类型。可选。
+	Type CustomerType `json:"type,omitempty"`
+}
+
+// HostedCompletionPage 托管完成页配置。
+type HostedCompletionPage struct {
+	// Display 是否展示托管完成页。必填。
+	Display bool `json:"display"`
+}
+
+// UIOptions UI 配置（托管页/数字发票页主题）。
+type UIOptions struct {
+	// ThemeID 主题唯一标识符。可选。
+	ThemeID string `json:"theme_id,omitempty"`
+}
+
+// TaxBreakdownComponent 税务明细组件。
+type TaxBreakdownComponent struct {
+	// Name 税务组件显示名。必填。
+	Name string `json:"name"`
+	// TaxAmount 税额。必填。
+	TaxAmount float64 `json:"tax_amount"`
+	// TaxPercent 税率百分比。必填。
+	TaxPercent float64 `json:"tax_percent"`
+	// TaxableAmount 应税小计金额。必填。
+	TaxableAmount float64 `json:"taxable_amount"`
+}
+
+// LineItemTier 行项目价格层级（price_tier / rate_card_item_tier 共用结构）。
+type LineItemTier struct {
+	// Level 层级序号（从 1 起）。必填。
+	Level int32 `json:"level"`
+	// FlatAmount 固定金额。可选。
+	FlatAmount float64 `json:"flat_amount,omitempty"`
+	// LowerBound 数量下限（含）。可选。
+	LowerBound float64 `json:"lower_bound,omitempty"`
+	// UnitAmount 单价。可选。
+	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// UpperBound 数量上限（不含，末层为空）。可选。
+	UpperBound float64 `json:"upper_bound,omitempty"`
+}
+
+// Lot 批量计费分组定义（按 lot 计费时的数量分组）。
+type Lot struct {
+	// RoundingMode 取整方式，仅支持 UP。必填。
+	RoundingMode string `json:"rounding_mode"`
+	// Size 单个 lot 的数量。必填。
+	Size int32 `json:"size"`
+}
+
+// RateCardItemTier 价目表项价格层级。
+type RateCardItemTier struct {
+	// Level 层级序号（从 1 起）。必填。
+	Level int32 `json:"level"`
+	// FlatAmount 固定金额。可选。
+	FlatAmount float64 `json:"flat_amount,omitempty"`
+	// Lot 批量计费分组。可选。
+	Lot *Lot `json:"lot,omitempty"`
+	// UnitAmount 单价。可选。
+	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// UnitDescription 计费单位描述。可选。
+	UnitDescription string `json:"unit_description,omitempty"`
+	// UpperBound 数量上限（不含，末层留空）。可选。
+	UpperBound float64 `json:"upper_bound,omitempty"`
+}
+
+// RateCardItem 价目表项（发票行项内嵌）。
+type RateCardItem struct {
+	// CreatedAt 创建时间。必填。
+	CreatedAt string `json:"created_at"`
+	// DimensionValues 维度取值（键须属于价目表版本的 dimension_keys 子集）。必填。
+	DimensionValues map[string]string `json:"dimension_values"`
+	// ID 唯一标识符。必填。
+	ID string `json:"id"`
+	// PricingModel 定价模型。必填。
+	PricingModel PricingModel `json:"pricing_model"`
+	// RateCardID 所属价目表唯一标识符。必填。
+	RateCardID string `json:"rate_card_id"`
+	// Lot 批量计费分组。可选。
+	Lot *Lot `json:"lot,omitempty"`
+	// Tiers 价格层级列表（VOLUME/GRADUATED 时存在）。可选。
+	Tiers []RateCardItemTier `json:"tiers,omitempty"`
+	// UnitAmount 单价（PER_UNIT 时存在）。可选。
+	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// UnitDescription 计费单位描述。可选。
+	UnitDescription string `json:"unit_description,omitempty"`
+}
+
+// RateCardSummary 价目表摘要（订阅项 rate_card_version 内嵌）。
+type RateCardSummary struct {
+	// Active 是否可购买。必填。
+	Active bool `json:"active"`
+	// CreatedAt 创建时间。必填。
+	CreatedAt string `json:"created_at"`
+	// Currency 货币代码（3 字母 ISO-4217）。必填。
+	Currency string `json:"currency"`
+	// ID 唯一标识符。必填。
+	ID string `json:"id"`
+	// MeterID 计量器唯一标识符。必填。
+	MeterID string `json:"meter_id"`
+	// Name 名称。必填。
+	Name string `json:"name"`
+	// ProductID 产品唯一标识符。必填。
+	ProductID string `json:"product_id"`
+	// Recurring 计费周期。必填。
+	Recurring *Recurring `json:"recurring"`
+	// TaxIncluded 价格是否含税。必填。
+	TaxIncluded bool `json:"tax_included"`
+	// UpdatedAt 更新时间。必填。
+	UpdatedAt string `json:"updated_at"`
+	// Description 描述。可选。
+	Description string `json:"description,omitempty"`
+	// Metadata 元数据。可选。
+	Metadata map[string]string `json:"metadata,omitempty"`
+}
+
+// RateCardVersionRef 价目表版本（订阅项内嵌）。
+type RateCardVersionRef struct {
+	// CreatedAt 创建时间。必填。
+	CreatedAt string `json:"created_at"`
+	// DimensionKeys 维度键列表（对旧版本只增不减）。必填。
+	DimensionKeys []string `json:"dimension_keys"`
+	// RateCard 所属价目表。必填。
+	RateCard *RateCardSummary `json:"rate_card"`
+	// RateCardID 所属价目表唯一标识符。必填。
+	RateCardID string `json:"rate_card_id"`
+	// Version 版本号（从 1 起）。必填。
+	Version int32 `json:"version"`
+}
+
+// BankTransferMerchantAddress 银行转账收款方注册地址（SWIFT 汇款用）。
+type BankTransferMerchantAddress struct {
+	// CountryCode 国家代码（ISO 3166-1 两字母）。必填。
+	CountryCode string `json:"country_code"`
+	// Postcode 邮政编码。可选。
+	Postcode string `json:"postcode,omitempty"`
+	// State 州/省。可选。
+	State string `json:"state,omitempty"`
+	// StreetAddress 街道地址行。可选。
+	StreetAddress []string `json:"street_address,omitempty"`
+	// Suburb 城市。可选。
+	Suburb string `json:"suburb,omitempty"`
+}
+
+// BankTransferInstructions 银行转账付款说明（发票响应内嵌）。
+type BankTransferInstructions struct {
+	// AccountName 收款账户户名。必填。
+	AccountName string `json:"account_name"`
+	// Currency 收款账户币种（3 字母 ISO-4217）。必填。
+	Currency string `json:"currency"`
+	// AccountCategory 账户类别（CHECKING/SAVINGS/BUSINESS）。可选。
+	AccountCategory string `json:"account_category,omitempty"`
+	// AccountNumber 银行账号。可选。
+	AccountNumber string `json:"account_number,omitempty"`
+	// BankCode 银行代码（新加坡/香港等市场）。可选。
+	BankCode string `json:"bank_code,omitempty"`
+	// BankName 金融机构名称。可选。
+	BankName string `json:"bank_name,omitempty"`
+	// BranchCode 支行代码。可选。
+	BranchCode string `json:"branch_code,omitempty"`
+	// BSBNumber 澳大利亚 BSB 号。可选。
+	BSBNumber string `json:"bsb_number,omitempty"`
+	// ChargeType 手续费承担方（SWIFT 时为 OUR）。可选。
+	ChargeType string `json:"charge_type,omitempty"`
+	// IBAN IBAN 号。可选。
+	IBAN string `json:"iban,omitempty"`
+	// InstitutionNumber 加拿大机构号。可选。
+	InstitutionNumber string `json:"institution_number,omitempty"`
+	// MerchantAddress 收款方注册地址（SWIFT 时返回）。可选。
+	MerchantAddress *BankTransferMerchantAddress `json:"merchant_address,omitempty"`
+	// Reference 付款附言（发票 finalized 后可用）。可选。
+	Reference string `json:"reference,omitempty"`
+	// RoutingNumber 美国路由号码。可选。
+	RoutingNumber string `json:"routing_number,omitempty"`
+	// SortCode 英国排序代码。可选。
+	SortCode string `json:"sort_code,omitempty"`
+	// SWIFTCode SWIFT/BIC 码。可选。
+	SWIFTCode string `json:"swift_code,omitempty"`
+	// TransitNumber 加拿大转账号。可选。
+	TransitNumber string `json:"transit_number,omitempty"`
 }
 
 // CustomerType represents a billing customer type.
@@ -376,6 +587,70 @@ const (
 	CheckoutStatusCancelled CheckoutStatus = "CANCELLED"
 	// CheckoutStatusExpired 已过期。
 	CheckoutStatusExpired CheckoutStatus = "EXPIRED"
+)
+
+// CheckoutTaxIDCollectionMode represents how the tax ID is collected during checkout.
+// CheckoutTaxIDCollectionMode 结账页税号采集方式。
+type CheckoutTaxIDCollectionMode = string
+
+const (
+	// CheckoutTaxIDDisabled 不采集税号。
+	CheckoutTaxIDDisabled CheckoutTaxIDCollectionMode = "DISABLED"
+	// CheckoutTaxIDOptionalIfSupported 支持的国家/地区选填采集。
+	CheckoutTaxIDOptionalIfSupported CheckoutTaxIDCollectionMode = "OPTIONAL_IF_SUPPORTED"
+	// CheckoutTaxIDRequiredIfSupported 支持的国家/地区必填采集。
+	CheckoutTaxIDRequiredIfSupported CheckoutTaxIDCollectionMode = "REQUIRED_IF_SUPPORTED"
+)
+
+// CheckoutBillingAddressMode represents how the billing address is collected during checkout.
+// CheckoutBillingAddressMode 结账页账单地址采集方式。
+type CheckoutBillingAddressMode = string
+
+const (
+	// CheckoutBillingAddressAuto 必要时自动采集（默认值）。
+	CheckoutBillingAddressAuto CheckoutBillingAddressMode = "AUTO"
+	// CheckoutBillingAddressRequired 始终采集。
+	CheckoutBillingAddressRequired CheckoutBillingAddressMode = "REQUIRED"
+)
+
+// AutomaticTaxStatus 表示自动税务状态（发票/订阅/结账共用）。
+type AutomaticTaxStatus = string
+
+const (
+	// AutomaticTaxStatusApplied 已应用自动税务。
+	AutomaticTaxStatusApplied AutomaticTaxStatus = "APPLIED"
+	// AutomaticTaxStatusLocationNotSupported 客户所在地不支持自动计税。
+	AutomaticTaxStatusLocationNotSupported AutomaticTaxStatus = "LOCATION_NOT_SUPPORTED"
+	// AutomaticTaxStatusLocationNotRegistered 商户未在客户所在地注册税务。
+	AutomaticTaxStatusLocationNotRegistered AutomaticTaxStatus = "LOCATION_NOT_REGISTERED_BY_MERCHANT"
+	// AutomaticTaxStatusAddressIncomplete 客户地址不足以判定税务辖区。
+	AutomaticTaxStatusAddressIncomplete AutomaticTaxStatus = "ADDRESS_INCOMPLETE"
+	// AutomaticTaxStatusDisabled 自动税务未启用。
+	AutomaticTaxStatusDisabled AutomaticTaxStatus = "DISABLED"
+)
+
+// AutomaticTaxEligibility 表示账单客户的自动税务资格。
+type AutomaticTaxEligibility = string
+
+const (
+	// AutomaticTaxEligibilityEligible 符合自动计税条件。
+	AutomaticTaxEligibilityEligible AutomaticTaxEligibility = "ELIGIBLE"
+	// AutomaticTaxEligibilityLocationNotSupported 所在地不支持自动计税。
+	AutomaticTaxEligibilityLocationNotSupported AutomaticTaxEligibility = "LOCATION_NOT_SUPPORTED"
+	// AutomaticTaxEligibilityAddressIncomplete 地址信息不完整。
+	AutomaticTaxEligibilityAddressIncomplete AutomaticTaxEligibility = "ADDRESS_INCOMPLETE"
+)
+
+// UIMode 表示结账页 UI 模式。
+type UIMode = string
+
+const (
+	// UIModeHosted 官方托管页。
+	UIModeHosted UIMode = "HOSTED"
+	// UIModeEmbedded 嵌入式组件。
+	UIModeEmbedded UIMode = "EMBEDDED"
+	// UIModeElements 自定义 Elements。
+	UIModeElements UIMode = "ELEMENTS"
 )
 
 // CreditNoteType represents a credit note type.

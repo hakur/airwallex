@@ -127,6 +127,8 @@ type CardholderIndividual struct {
 	// ExpressConsentObtained indicates whether express consent was obtained. Optional.
 	// ExpressConsentObtained 是否已获取持卡人明确同意。可选。
 	ExpressConsentObtained string `json:"express_consent_obtained,omitempty"`
+	// Employers 雇主信息列表（按 2026-08-21 版文档应内嵌于 individual）。可选。
+	Employers []map[string]any `json:"employers,omitempty"`
 }
 
 // Cardholder represents cardholder information.
@@ -155,6 +157,9 @@ type Cardholder struct {
 	PostalAddress *CardholderAddress `json:"postal_address,omitempty"`
 	// Employers is the list of employer information. Optional.
 	// Employers 雇主信息列表。可选。
+	// 层级实测备注（2026-11-22 沙箱采样）：官方文档把 employers 定义在 `individual` 内
+	// （见 CardholderIndividual.Employers）；沙箱持卡人响应顶层未返回该字段。
+	// 保留为兼容字段，新代码应读取 Individual.Employers。
 	Employers []map[string]any `json:"employers,omitempty"`
 }
 

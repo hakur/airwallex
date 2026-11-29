@@ -29,6 +29,31 @@ const (
 	TransferMethodWire  TransferMethod = "WIRE"
 )
 
+// Failure represents the failure details of a transfer in an error state.
+// Failure 转账失败信息（2026-06-30 版起替代顶层 failure_reason 与 failure_type）。
+type Failure struct {
+	// Code is the failure code. Optional.
+	// Code 失败码。可选。
+	Code string `json:"code,omitempty"`
+	// Message is the failure message. Optional.
+	// Message 失败信息。可选。
+	Message string `json:"message,omitempty"`
+	// Details contains additional failure details. Optional.
+	// Details 附加失败详情。可选。
+	Details *FailureDetails `json:"details,omitempty"`
+}
+
+// FailureDetails represents additional failure details of a transfer.
+// FailureDetails 转账附加失败详情。
+type FailureDetails struct {
+	// Type is the failure type. Optional.
+	// Type 失败类型。可选。
+	Type string `json:"type,omitempty"`
+	// ReasonCodes are the detailed reason codes. Optional.
+	// ReasonCodes 详细原因代码列表。可选。
+	ReasonCodes []string `json:"reason_codes,omitempty"`
+}
+
 // TransferPayerAddress represents a transfer payer address.
 // TransferPayerAddress 转账付款人地址。
 type TransferPayerAddress struct {
@@ -84,12 +109,34 @@ type Funding struct {
 	DepositType string `json:"deposit_type,omitempty"`
 	// FailureReason 失败原因。可选。
 	FailureReason string `json:"failure_reason,omitempty"`
+	// FailureDetails 失败详情（对象，与 failure_reason 并存）。可选。
+	FailureDetails *FundingFailureDetails `json:"failure_details,omitempty"`
 	// FundingSourceID 资金来源ID。可选。
 	FundingSourceID string `json:"funding_source_id,omitempty"`
 	// Reference 参考号。可选。
 	Reference string `json:"reference,omitempty"`
 	// Status 资金状态。必填。
 	Status string `json:"status"`
+}
+
+// FundingFailureDetails 表示资金失败详情（转账资金对象内嵌）。
+type FundingFailureDetails struct {
+	// Code 失败代码。可选。
+	Code string `json:"code,omitempty"`
+	// IsoCode ISO 失败代码。可选。
+	IsoCode string `json:"iso_code,omitempty"`
+	// ProviderFailureDetails 支付渠道返回的失败详情。可选。
+	ProviderFailureDetails *ProviderFailureDetails `json:"provider_failure_details,omitempty"`
+}
+
+// ProviderFailureDetails 表示支付渠道失败详情。
+type ProviderFailureDetails struct {
+	// Code 渠道失败代码。可选。
+	Code string `json:"code,omitempty"`
+	// LocalClearingSystem 本地清算系统。可选。
+	LocalClearingSystem string `json:"local_clearing_system,omitempty"`
+	// Message 渠道失败说明。可选。
+	Message string `json:"message,omitempty"`
 }
 
 // ApplicationFeeOption represents an application fee option.
@@ -209,10 +256,9 @@ type Transfer struct {
 	DispatchDate string `json:"dispatch_date,omitempty"`
 	// DispatchInfo 调度信息。可选。
 	DispatchInfo *DispatchInfo `json:"dispatch_info,omitempty"`
-	// FailureReason 失败原因。可选。
-	FailureReason string `json:"failure_reason,omitempty"`
-	// FailureType 失败类型。可选。
-	FailureType string `json:"failure_type,omitempty"`
+	// Failure contains failure details if the transfer is in an error state. Optional.
+	// Failure 转账失败信息（2026-06-30 版起替代顶层 failure_reason 与 failure_type 字符串）。可选。
+	Failure *Failure `json:"failure,omitempty"`
 	// LockRateOnCreate 创建时是否锁定汇率。可选。
 	LockRateOnCreate bool `json:"lock_rate_on_create,omitempty"`
 	// Metadata 元数据。可选。
@@ -311,6 +357,10 @@ type ValidateTransferRequest struct {
 	QuoteID string `json:"quote_id,omitempty"`
 	// ApplicationFeeOptions 应用费用选项。可选。
 	ApplicationFeeOptions []ApplicationFeeOption `json:"application_fee_options,omitempty"`
+	// ClientData 商户自定义客户端数据。可选。
+	ClientData string `json:"client_data,omitempty"`
+	// LockRateOnCreate 是否在创建时锁定汇率。可选。
+	LockRateOnCreate bool `json:"lock_rate_on_create,omitempty"`
 }
 
 // ConfirmTransferFundingRequest is the request to confirm transfer funding source.

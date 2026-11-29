@@ -159,6 +159,8 @@ type ProcessPaymentIntentInTerminalRequest struct {
 	PaymentIntentID string `json:"payment_intent_id"`
 	// PaymentMethodOptions 支付方式选项。可选。
 	PaymentMethodOptions *PaymentMethodOptionsRequest `json:"payment_method_options,omitempty"`
+	// PaymentMethod 支付方式详情。可选。
+	PaymentMethod *PaymentMethodInput `json:"payment_method,omitempty"`
 }
 
 // CreateTerminal creates a terminal device.

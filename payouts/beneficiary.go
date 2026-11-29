@@ -2,7 +2,6 @@ package payouts
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/hakur/airwallex/sdk"
 )
@@ -10,6 +9,17 @@ import (
 // BeneficiaryType represents a beneficiary type.
 // BeneficiaryType 收款人类型。
 type BeneficiaryType = string
+
+// EntityType represents the beneficiary entity type (alias of string).
+// EntityType 收款人实体类型（string 别名）。
+type EntityType = string
+
+const (
+	// EntityTypePersonal 个人实体。
+	EntityTypePersonal EntityType = "PERSONAL"
+	// EntityTypeCompany 公司实体。
+	EntityTypeCompany EntityType = "COMPANY"
+)
 
 const (
 	// BeneficiaryTypeBankAccount indicates a bank account beneficiary.
@@ -157,12 +167,14 @@ type BeneficiaryDetails struct {
 	BankDetails *BankDetails `json:"bank_details,omitempty"`
 	// DigitalWallet 数字钱包详情。可选。
 	DigitalWallet *DigitalWalletDetails `json:"digital_wallet,omitempty"`
+	// StablecoinWallet 稳定币钱包详情。可选。
+	StablecoinWallet *StablecoinWallet `json:"stablecoin_wallet,omitempty"`
 	// WalletDetails 钱包详情（保留用于向后兼容）。可选。
 	WalletDetails *WalletDetails `json:"wallet_details,omitempty"`
 	// Card 卡片详情。可选。
 	Card *CardDetails `json:"card,omitempty"`
 	// AdditionalInfo 附加信息。可选。
-	AdditionalInfo map[string]any `json:"additional_info,omitempty"`
+	AdditionalInfo *BeneficiaryAdditionalInfo `json:"additional_info,omitempty"`
 }
 
 // Beneficiary represents a beneficiary.
@@ -181,8 +193,11 @@ type Beneficiary struct {
 	// Beneficiary 收款人详情。可选。
 	Beneficiary *BeneficiaryDetails `json:"beneficiary,omitempty"`
 	// Type 收款人类型。可选。
+	// 实测备注（2026-11-22 沙箱采样）：文档未列出、列表响应亦未返回
+	//（列表项为 {beneficiary,id,payer_entity_type,transfer_methods} 包装），保留兼容。
 	Type BeneficiaryType `json:"type,omitempty"`
 	// Status 状态。可选。
+	// 实测备注（2026-11-22）：文档未列出、沙箱响应亦未返回，保留兼容。
 	Status string `json:"status,omitempty"`
 }
 
@@ -211,12 +226,14 @@ type BeneficiaryInput struct {
 	BankDetails *BankDetails `json:"bank_details,omitempty"`
 	// DigitalWallet 数字钱包详情。可选。
 	DigitalWallet *DigitalWalletDetails `json:"digital_wallet,omitempty"`
+	// StablecoinWallet 稳定币钱包详情。可选。
+	StablecoinWallet *StablecoinWallet `json:"stablecoin_wallet,omitempty"`
 	// WalletDetails 钱包详情（保留用于向后兼容）。可选。
 	WalletDetails *WalletDetails `json:"wallet_details,omitempty"`
 	// Card 卡片详情。可选。
 	Card *CardDetails `json:"card,omitempty"`
 	// AdditionalInfo 附加信息。可选。
-	AdditionalInfo map[string]any `json:"additional_info,omitempty"`
+	AdditionalInfo *BeneficiaryAdditionalInfo `json:"additional_info,omitempty"`
 }
 
 // CreateBeneficiaryRequest is the request to create a beneficiary.
@@ -276,22 +293,26 @@ type ValidateBeneficiaryRequest struct {
 	TransferReason string `json:"transfer_reason,omitempty"`
 }
 
-// VerifyAccountRequest is the request to verify an account.
-// VerifyAccountRequest 验证账户请求。
+// VerifyAccountRequest is the request to verify an account (flat body, no beneficiary wrapper).
+// VerifyAccountRequest 验证账户请求（扁平请求体，无 beneficiary 包装）。
 type VerifyAccountRequest struct {
-	// RequestID 请求唯一标识符。必填。
-	RequestID string `json:"request_id"`
-	// Beneficiary 收款人信息。必填。
-	Beneficiary *BeneficiaryInput `json:"beneficiary"`
+	// EntityType 账户实体类型（PERSONAL / COMPANY）。必填。
+	EntityType EntityType `json:"entity_type"`
+	// TransferMethod 转账方式。必填。
+	TransferMethod TransferMethod `json:"transfer_method"`
+	// BankDetails 银行账户信息。可选。
+	BankDetails *BankDetails `json:"bank_details,omitempty"`
 }
 
 // VerifyAccountResponse is the response for account verification.
 // VerifyAccountResponse 验证账户响应。
 type VerifyAccountResponse struct {
-	// Valid 账户是否有效。
-	Valid bool `json:"valid,omitempty"`
-	// Errors 错误信息列表。
-	Errors []map[string]any `json:"errors,omitempty"`
+	// Code 验证结果码（如 VERIFIED）。可选。
+	Code string `json:"code,omitempty"`
+	// Details 验证详情（账户名匹配结果、解析出的银行名等）。可选。
+	Details map[string]any `json:"details,omitempty"`
+	// Message 说明信息。可选。
+	Message string `json:"message,omitempty"`
 }
 
 // GenerateSchemaRequest is the request to generate a beneficiary API schema.
@@ -309,6 +330,8 @@ type GenerateSchemaRequest struct {
 	TransferMethod TransferMethod `json:"transfer_method,omitempty"`
 	// Type 收款人类型。可选。
 	Type BeneficiaryType `json:"type,omitempty"`
+	// Provider 数字钱包服务提供商（type 为 DIGITAL_WALLET 时适用）。可选。
+	Provider string `json:"provider,omitempty"`
 }
 
 // SupportedFinancialInstitution represents a supported financial institution.
@@ -322,15 +345,85 @@ type SupportedFinancialInstitution struct {
 	CountryCode sdk.CountryCode `json:"country_code,omitempty"`
 	// Currency 支持货币。
 	Currency sdk.Currency `json:"currency,omitempty"`
+	// Label 展示标签。可选。
+	Label string `json:"label,omitempty"`
+	// Value 机构值。可选。
+	Value string `json:"value,omitempty"`
+}
+
+// SupportedFinancialInstitutionsResponse 获取支持的金融机构响应（文档信封含 truncated 字段）。
+type SupportedFinancialInstitutionsResponse struct {
+	// Items 机构列表。
+	Items []SupportedFinancialInstitution `json:"items"`
+	// Truncated 结果是否被截断。可选。
+	Truncated bool `json:"truncated,omitempty"`
+}
+
+// BeneficiaryAdditionalInfo 表示收款人附加信息（文档 beneficiary.additional_info）。
+type BeneficiaryAdditionalInfo struct {
+	// BusinessArea 业务领域。可选。
+	BusinessArea string `json:"business_area,omitempty"`
+	// BusinessPhoneNumber 企业联系电话。可选。
+	BusinessPhoneNumber string `json:"business_phone_number,omitempty"`
+	// BusinessRegistrationNumber 企业注册号。可选。
+	BusinessRegistrationNumber string `json:"business_registration_number,omitempty"`
+	// ExternalIdentifier 外部标识符。可选。
+	ExternalIdentifier string `json:"external_identifier,omitempty"`
+	// LegalRepBankAccountNumber 法定代表人银行账号。可选。
+	LegalRepBankAccountNumber string `json:"legal_rep_bank_account_number,omitempty"`
+	// LegalRepFirstNameInChinese 法定代表人中文名。可选。
+	LegalRepFirstNameInChinese string `json:"legal_rep_first_name_in_chinese,omitempty"`
+	// LegalRepIDNumber 法定代表人证件号。可选。
+	LegalRepIDNumber string `json:"legal_rep_id_number,omitempty"`
+	// LegalRepLastNameInChinese 法定代表人中文姓。可选。
+	LegalRepLastNameInChinese string `json:"legal_rep_last_name_in_chinese,omitempty"`
+	// LegalRepMobileNumber 法定代表人手机号。可选。
+	LegalRepMobileNumber string `json:"legal_rep_mobile_number,omitempty"`
+	// PersonalEmail 个人邮箱。可选。
+	PersonalEmail string `json:"personal_email,omitempty"`
+	// PersonalFirstNameInChinese 个人中文名。可选。
+	PersonalFirstNameInChinese string `json:"personal_first_name_in_chinese,omitempty"`
+	// PersonalIDNumber 个人证件号。可选。
+	PersonalIDNumber string `json:"personal_id_number,omitempty"`
+	// PersonalIDType 个人证件类型。可选。
+	PersonalIDType string `json:"personal_id_type,omitempty"`
+	// PersonalLastNameInChinese 个人中文姓。可选。
+	PersonalLastNameInChinese string `json:"personal_last_name_in_chinese,omitempty"`
+	// PersonalMobileNumber 个人手机号。可选。
+	PersonalMobileNumber string `json:"personal_mobile_number,omitempty"`
+	// RecipientAccountID 收款账户唯一标识符。可选。
+	RecipientAccountID string `json:"recipient_account_id,omitempty"`
+	// SecurityQuestion 安全问题。可选。
+	SecurityQuestion string `json:"security_question,omitempty"`
+	// SecurityQuestionAnswer 安全问题答案。可选。
+	SecurityQuestionAnswer string `json:"security_question_answer,omitempty"`
+}
+
+// StablecoinWallet 表示收款人稳定币钱包。
+type StablecoinWallet struct {
+	// Address 钱包地址。必填。
+	Address string `json:"address"`
+	// Asset 资产类型（如 USDC）。必填。
+	Asset string `json:"asset"`
+	// Network 链网络（如 ETHEREUM）。必填。
+	Network string `json:"network"`
 }
 
 // GetSupportedFinancialInstitutionsRequest is the request to get supported financial institutions.
 // GetSupportedFinancialInstitutionsRequest 获取支持的金融机构请求。
 type GetSupportedFinancialInstitutionsRequest struct {
-	// CountryCode 国家代码。必填。
-	CountryCode sdk.CountryCode `json:"country_code"`
-	// Currency 货币。可选。
-	Currency sdk.Currency `json:"currency,omitempty"`
+	// AccountCurrency 账户货币。必填。
+	AccountCurrency sdk.Currency `json:"account_currency"`
+	// BankCountryCode 银行国家代码。必填。
+	BankCountryCode sdk.CountryCode `json:"bank_country_code"`
+	// EntityType 收款人实体类型（PERSONAL / COMPANY）。必填。
+	EntityType EntityType `json:"entity_type"`
+	// TransferMethod 转账方式（LOCAL / SWIFT）。必填。
+	TransferMethod TransferMethod `json:"transfer_method"`
+	// BankIdentifier 银行标识。可选。
+	BankIdentifier string `json:"bank_identifier,omitempty"`
+	// Keyword 搜索关键字。可选。
+	Keyword string `json:"keyword,omitempty"`
 	// LocalClearingSystem 本地清算系统。可选。
 	LocalClearingSystem string `json:"local_clearing_system,omitempty"`
 }
@@ -420,24 +513,9 @@ func (s *Service) GenerateFormSchema(ctx context.Context, req *GenerateSchemaReq
 // GetSupportedFinancialInstitutions retrieves supported financial institutions.
 // GetSupportedFinancialInstitutions 获取支持的金融机构列表。
 // 官方文档: https://www.airwallex.com/docs/api/payouts/beneficiaries/supported_financial_institutions.md
-func (s *Service) GetSupportedFinancialInstitutions(ctx context.Context, req *GetSupportedFinancialInstitutionsRequest, opts ...sdk.RequestOption) (*sdk.ListResult[SupportedFinancialInstitution], error) {
-	path := "/api/v1/beneficiaries/supported_financial_institutions"
-	if req != nil {
-		q := url.Values{}
-		if req.CountryCode != "" {
-			q.Set("country_code", string(req.CountryCode))
-		}
-		if req.Currency != "" {
-			q.Set("currency", string(req.Currency))
-		}
-		if req.LocalClearingSystem != "" {
-			q.Set("local_clearing_system", req.LocalClearingSystem)
-		}
-		if len(q) > 0 {
-			path += "?" + q.Encode()
-		}
-	}
-	var resp sdk.ListResult[SupportedFinancialInstitution]
-	err := s.doer.Do(ctx, "GET", path, nil, &resp, opts...)
+func (s *Service) GetSupportedFinancialInstitutions(ctx context.Context, req *GetSupportedFinancialInstitutionsRequest, opts ...sdk.RequestOption) (*SupportedFinancialInstitutionsResponse, error) {
+	var resp SupportedFinancialInstitutionsResponse
+	// GET 请求结构体由客户端统一序列化为查询参数
+	err := s.doer.Do(ctx, "GET", "/api/v1/beneficiary_form_schemas/supported_financial_institutions", req, &resp, opts...)
 	return &resp, err
 }

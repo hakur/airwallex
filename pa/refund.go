@@ -61,6 +61,12 @@ type Refund struct {
 	// UpdatedAt is the update time. Optional.
 	// UpdatedAt 更新时间。可选。
 	UpdatedAt string `json:"updated_at,omitempty"`
+	// AcquirerReferenceNumber 收单机构参考号。可选。
+	AcquirerReferenceNumber string `json:"acquirer_reference_number,omitempty"`
+	// ConnectedAccountID 关联账户唯一标识符。可选。
+	ConnectedAccountID string `json:"connected_account_id,omitempty"`
+	// FailureDetails 失败详情。可选。
+	FailureDetails map[string]any `json:"failure_details,omitempty"`
 }
 
 // CreateRefundRequest is the request to create a refund.
@@ -74,6 +80,12 @@ type CreateRefundRequest struct {
 	// Amount is the refund amount. Optional.
 	// Amount 退款金额。可选。
 	Amount float64 `json:"amount,omitempty"`
+	// PaymentAttemptID 指定退款的支付尝试唯一标识符。可选。
+	PaymentAttemptID string `json:"payment_attempt_id,omitempty"`
+	// Reason 退款原因。可选。
+	Reason string `json:"reason,omitempty"`
+	// Metadata 元数据。可选。
+	Metadata map[string]any `json:"metadata,omitempty"`
 }
 
 // CreateRefund creates a refund.

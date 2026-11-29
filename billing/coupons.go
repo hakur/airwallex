@@ -128,7 +128,7 @@ type ListCouponsRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/coupons/create.md
 func (s *Service) CreateCoupon(ctx context.Context, req *CreateCouponRequest, opts ...sdk.RequestOption) (*Coupon, error) {
 	var resp Coupon
-	err := s.doer.Do(ctx, "POST", "/api/v1/coupons/create", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/coupons/create", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -137,7 +137,7 @@ func (s *Service) CreateCoupon(ctx context.Context, req *CreateCouponRequest, op
 // 官方文档: https://www.airwallex.com/docs/api/billing/coupons/retrieve.md
 func (s *Service) GetCoupon(ctx context.Context, id string, opts ...sdk.RequestOption) (*Coupon, error) {
 	var resp Coupon
-	err := s.doer.Do(ctx, "GET", "/api/v1/coupons/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/coupons/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -146,7 +146,7 @@ func (s *Service) GetCoupon(ctx context.Context, id string, opts ...sdk.RequestO
 // 官方文档: https://www.airwallex.com/docs/api/billing/coupons/update.md
 func (s *Service) UpdateCoupon(ctx context.Context, id string, req *UpdateCouponRequest, opts ...sdk.RequestOption) (*Coupon, error) {
 	var resp Coupon
-	err := s.doer.Do(ctx, "POST", "/api/v1/coupons/"+id+"/update", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/coupons/"+id+"/update", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -155,6 +155,6 @@ func (s *Service) UpdateCoupon(ctx context.Context, id string, req *UpdateCoupon
 // 官方文档: https://www.airwallex.com/docs/api/billing/coupons/list.md
 func (s *Service) ListCoupons(ctx context.Context, req *ListCouponsRequest, opts ...sdk.RequestOption) (*ListResult[Coupon], error) {
 	var resp ListResult[Coupon]
-	err := s.doer.Do(ctx, "GET", "/api/v1/coupons", req, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/coupons", req, &resp, opts...)
 	return &resp, err
 }

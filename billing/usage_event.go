@@ -72,7 +72,7 @@ type VoidUsageEventRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/usage_events/ingest.md
 func (s *Service) IngestUsageEvent(ctx context.Context, req *IngestUsageEventRequest, opts ...sdk.RequestOption) (*UsageEvent, error) {
 	var resp UsageEvent
-	err := s.doer.Do(ctx, "POST", "/api/v1/usage_events/ingest", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/usage_events/ingest", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -80,12 +80,12 @@ func (s *Service) IngestUsageEvent(ctx context.Context, req *IngestUsageEventReq
 // BatchIngestUsageEvents 批量摄入 Usage Events。
 // 官方文档: https://www.airwallex.com/docs/api/billing/usage_events/batch_ingest.md
 func (s *Service) BatchIngestUsageEvents(ctx context.Context, req *BatchIngestUsageEventsRequest, opts ...sdk.RequestOption) error {
-	return s.doer.Do(ctx, "POST", "/api/v1/usage_events/batch_ingest", req, nil, opts...)
+	return s.doer.Do(ctx, "POST", "/api/v1/billing/usage_events/batch_ingest", req, nil, opts...)
 }
 
 // VoidUsageEvent voids a usage event.
 // VoidUsageEvent 作废 Usage Event。
 // 官方文档: https://www.airwallex.com/docs/api/billing/usage_events/void.md
 func (s *Service) VoidUsageEvent(ctx context.Context, req *VoidUsageEventRequest, opts ...sdk.RequestOption) error {
-	return s.doer.Do(ctx, "POST", "/api/v1/usage_events/void", req, nil, opts...)
+	return s.doer.Do(ctx, "POST", "/api/v1/billing/usage_events/void", req, nil, opts...)
 }

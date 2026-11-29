@@ -63,6 +63,12 @@ type CardProgram struct {
 	// InterchangePercent is the interchange fee percentage. Optional.
 	// InterchangePercent 交换费百分比。可选。
 	InterchangePercent float64 `json:"interchange_percent,omitempty"`
+	// Bin is the card program BIN. Optional.
+	// Bin 卡计划 BIN 号。可选。
+	Bin string `json:"bin,omitempty"`
+	// CardProfileID is the card profile unique identifier. Optional.
+	// CardProfileID 卡档案唯一标识符。可选。
+	CardProfileID string `json:"card_profile_id,omitempty"`
 }
 
 // AuthorizationControls represents authorization control configuration.
@@ -89,6 +95,10 @@ type AuthorizationControls struct {
 	// AllowedMerchants is the list of allowed merchants. Optional.
 	// AllowedMerchants 允许的商户列表。可选。
 	AllowedMerchants []string `json:"allowed_merchants,omitempty"`
+	// AllowedMerchantBrands 允许的商户品牌信息。可选。
+	AllowedMerchantBrands map[string]any `json:"allowed_merchant_brands,omitempty"`
+	// AllowedMerchantCountries 允许的商户国家代码列表。可选。
+	AllowedMerchantCountries []string `json:"allowed_merchant_countries,omitempty"`
 	// BlockedMerchants is the list of blocked merchants. Optional.
 	// BlockedMerchants 阻止的商户列表。可选。
 	BlockedMerchants []string `json:"blocked_merchants,omitempty"`
@@ -110,9 +120,63 @@ type AuthorizationControls struct {
 	// MonthlyTransactionLimit is the monthly transaction limit. Optional.
 	// MonthlyTransactionLimit 月交易限额。可选。
 	MonthlyTransactionLimit float64 `json:"monthly_transaction_limit,omitempty"`
-	// TransactionLimits is the list of transaction limit configurations. Optional.
-	// TransactionLimits 交易限额配置列表。可选。
-	TransactionLimits []map[string]any `json:"transaction_limits,omitempty"`
+	// TransactionLimits is the transaction limit configuration (object per docs). Optional.
+	// TransactionLimits 交易限额配置（文档为对象）。可选。
+	TransactionLimits *TransactionLimits `json:"transaction_limits,omitempty"`
+}
+
+// TransactionLimits 表示卡片交易限额配置（按币种）。
+type TransactionLimits struct {
+	// Limits 交易限额列表。必填。
+	Limits []TransactionLimit `json:"limits"`
+	// CashWithdrawalLimits 取现限额列表（启用取现时返回）。可选。
+	CashWithdrawalLimits []TransactionLimit `json:"cash_withdrawal_limits,omitempty"`
+	// Currency 限额币种（3 字母 ISO-4217，默认 USD）。可选。
+	Currency sdk.Currency `json:"currency,omitempty"`
+}
+
+// TransactionLimit 表示单条交易限额（金额 + 区间）。
+type TransactionLimit struct {
+	// Amount 限额金额（必须大于 0）。必填。
+	Amount float64 `json:"amount"`
+	// Interval 限额区间（PER_TRANSACTION/DAILY/WEEKLY/MONTHLY/QUARTERLY/YEARLY/ALL_TIME）。必填。
+	Interval string `json:"interval"`
+}
+
+// CardAlertSettings 表示卡片提醒配置。
+type CardAlertSettings struct {
+	// LowRemainingTransactionLimit 剩余限额低于阈值时的提醒配置。可选。
+	LowRemainingTransactionLimit *CardAlertThreshold `json:"low_remaining_transaction_limit,omitempty"`
+}
+
+// CardAlertThreshold 表示提醒阈值（是否启用 + 百分比）。
+type CardAlertThreshold struct {
+	// Enabled 是否启用该提醒。必填。
+	Enabled bool `json:"enabled"`
+	// Percent 触发提醒的百分比阈值。必填。
+	Percent int32 `json:"percent"`
+}
+
+// CardVersionInfo 表示卡片某个版本的信息（PAN 变化即产生新版本）。
+type CardVersionInfo struct {
+	// CardNumber 该版本的掩码卡号。可选。
+	CardNumber string `json:"card_number,omitempty"`
+	// CardStatus 该版本的卡片状态。可选。
+	CardStatus string `json:"card_status,omitempty"`
+	// CardVersion 版本号。可选。
+	CardVersion int32 `json:"card_version,omitempty"`
+	// CreatedAt 该版本创建时间。可选。
+	CreatedAt string `json:"created_at,omitempty"`
+}
+
+// PrimaryContactDetail 表示卡片主要联系人信息。
+type PrimaryContactDetail struct {
+	// Email 邮箱。可选。
+	Email string `json:"email,omitempty"`
+	// FullName 全名。可选。
+	FullName string `json:"full_name,omitempty"`
+	// MobileNumber 手机号。可选。
+	MobileNumber string `json:"mobile_number,omitempty"`
 }
 
 // DeliveryDetails represents card delivery details.
@@ -123,7 +187,7 @@ type DeliveryDetails struct {
 	Method string `json:"method,omitempty"`
 	// Address is the delivery address. Optional.
 	// Address 配送地址。可选。
-	Address map[string]any `json:"address,omitempty"`
+	Address *CardholderAddress `json:"address,omitempty"`
 	// RecipientName is the recipient name. Optional.
 	// RecipientName 收件人姓名。可选。
 	RecipientName string `json:"recipient_name,omitempty"`
@@ -224,16 +288,16 @@ type Card struct {
 	AdditionalCardholderIDs []string `json:"additional_cardholder_ids,omitempty"`
 	// AlertSettings contains alert settings. Optional.
 	// AlertSettings 提醒设置。可选。
-	AlertSettings map[string]any `json:"alert_settings,omitempty"`
+	AlertSettings *CardAlertSettings `json:"alert_settings,omitempty"`
 	// AllCardVersions contains all card versions. Optional.
 	// AllCardVersions 所有卡片版本。可选。
-	AllCardVersions []map[string]any `json:"all_card_versions,omitempty"`
+	AllCardVersions []CardVersionInfo `json:"all_card_versions,omitempty"`
 	// CardVersion is the card version. Optional.
 	// CardVersion 卡片版本。可选。
 	CardVersion int `json:"card_version,omitempty"`
-	// ClientData contains client data. Optional.
-	// ClientData 客户端数据。可选。
-	ClientData map[string]any `json:"client_data,omitempty"`
+	// ClientData contains client data (string per docs). Optional.
+	// ClientData 客户端数据（文档为字符串）。可选。
+	ClientData string `json:"client_data,omitempty"`
 	// IssueTo is the issue target. Optional.
 	// IssueTo 发卡对象。可选。
 	IssueTo string `json:"issue_to,omitempty"`
@@ -248,10 +312,13 @@ type Card struct {
 	PostalAddress *CardholderAddress `json:"postal_address,omitempty"`
 	// PrimaryContactDetails contains primary contact details. Optional.
 	// PrimaryContactDetails 主要联系方式。可选。
-	PrimaryContactDetails map[string]any `json:"primary_contact_details,omitempty"`
+	PrimaryContactDetails *PrimaryContactDetail `json:"primary_contact_details,omitempty"`
 	// RequestID is the unique request identifier. Optional.
 	// RequestID 请求唯一标识符。可选。
 	RequestID string `json:"request_id,omitempty"`
+	// AutoCloseDate is the automatic close date of the card. Optional.
+	// AutoCloseDate 卡片自动关闭日期（date 格式）。可选。
+	AutoCloseDate string `json:"auto_close_date,omitempty"`
 }
 
 // CreateCardRequest represents the request to create a card.
@@ -286,16 +353,16 @@ type CreateCardRequest struct {
 	AdditionalCardholderIDs []string `json:"additional_cardholder_ids,omitempty"`
 	// AlertSettings contains alert settings. Optional.
 	// AlertSettings 提醒设置。可选。
-	AlertSettings map[string]any `json:"alert_settings,omitempty"`
+	AlertSettings *CardAlertSettings `json:"alert_settings,omitempty"`
 	// AuthorizationControls contains authorization control configuration. Optional.
 	// AuthorizationControls 授权控制配置。可选。
 	AuthorizationControls *AuthorizationControls `json:"authorization_controls,omitempty"`
 	// Brand is the brand. Optional.
 	// Brand 品牌。可选。
 	Brand string `json:"brand,omitempty"`
-	// ClientData contains client data. Optional.
-	// ClientData 客户端数据。可选。
-	ClientData map[string]any `json:"client_data,omitempty"`
+	// ClientData contains client data (string per docs). Optional.
+	// ClientData 客户端数据（文档为字符串）。可选。
+	ClientData string `json:"client_data,omitempty"`
 	// DeliveryDetails contains delivery details. Optional.
 	// DeliveryDetails 配送详情。可选。
 	DeliveryDetails *DeliveryDetails `json:"delivery_details,omitempty"`
@@ -314,6 +381,9 @@ type CreateCardRequest struct {
 	// PostalAddress is the postal address. Optional.
 	// PostalAddress 邮寄地址。可选。
 	PostalAddress *CardholderAddress `json:"postal_address,omitempty"`
+	// AutoCloseDate is the automatic close date of the card. Optional.
+	// AutoCloseDate 卡片自动关闭日期（date 格式）。可选。
+	AutoCloseDate string `json:"auto_close_date,omitempty"`
 }
 
 // CreateCard creates a card.
@@ -334,10 +404,34 @@ func (s *Service) GetCard(ctx context.Context, id string, opts ...sdk.RequestOpt
 	return &resp, err
 }
 
+// UpdateCardRequest 更新卡片请求（官方 update.md 允许的可写字段）。
+type UpdateCardRequest struct {
+	// ActivateOnIssue 发卡时自动激活。可选。
+	ActivateOnIssue bool `json:"activate_on_issue,omitempty"`
+	// AdditionalCardholderIDs 附加持卡人ID列表。可选。
+	AdditionalCardholderIDs []string `json:"additional_cardholder_ids,omitempty"`
+	// AlertSettings 提醒设置。可选。
+	AlertSettings *CardAlertSettings `json:"alert_settings,omitempty"`
+	// AuthorizationControls 授权控制配置。可选。
+	AuthorizationControls *AuthorizationControls `json:"authorization_controls,omitempty"`
+	// AutoCloseDate 卡片自动关闭日期（date 格式）。可选。
+	AutoCloseDate string `json:"auto_close_date,omitempty"`
+	// CardStatus 卡片状态。可选。
+	CardStatus string `json:"card_status,omitempty"`
+	// CardholderID 持卡人唯一标识符。可选。
+	CardholderID string `json:"cardholder_id,omitempty"`
+	// Metadata 元数据。可选。
+	Metadata map[string]any `json:"metadata,omitempty"`
+	// NickName 昵称。可选。
+	NickName string `json:"nick_name,omitempty"`
+	// Purpose 用途。可选。
+	Purpose string `json:"purpose,omitempty"`
+}
+
 // UpdateCard updates a card.
 // 官方文档: https://www.airwallex.com/docs/api/issuing/cards/update.md
 // UpdateCard 更新卡片。
-func (s *Service) UpdateCard(ctx context.Context, id string, req map[string]any, opts ...sdk.RequestOption) (*Card, error) {
+func (s *Service) UpdateCard(ctx context.Context, id string, req *UpdateCardRequest, opts ...sdk.RequestOption) (*Card, error) {
 	var resp Card
 	err := s.doer.Do(ctx, "POST", "/api/v1/issuing/cards/"+id+"/update", req, &resp, opts...)
 	return &resp, err

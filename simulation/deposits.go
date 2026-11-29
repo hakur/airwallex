@@ -48,9 +48,9 @@ type GlobalAccountDeposit struct {
 	// DepositType is the deposit type. Optional.
 	// DepositType 存款类型。可选。
 	DepositType DepositType `json:"deposit_type,omitempty"`
-	// CreateTime is the creation time. Optional.
-	// CreateTime 创建时间。可选。
-	CreateTime int64 `json:"create_time,omitempty"`
+	// CreateTime is the creation time (ISO8601). Optional.
+	// CreateTime 创建时间（ISO8601 字符串，双版本文档均为 string）。可选。
+	CreateTime string `json:"create_time,omitempty"`
 	// PayerName is the payer name. Optional.
 	// PayerName 付款人名称。可选。
 	PayerName string `json:"payer_name,omitempty"`

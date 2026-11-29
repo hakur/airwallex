@@ -40,6 +40,10 @@ type BillingCustomer struct {
 	// Type is the billing customer type, either BUSINESS or INDIVIDUAL. Conditional.
 	// Type 账单客户的类型，BUSINESS 或 INDIVIDUAL 之一。条件字段。
 	Type CustomerType `json:"type,omitempty"`
+	// AutomaticTaxEligibility 自动税务资格（基于客户地址与商户税务注册地判定）。必填。
+	AutomaticTaxEligibility AutomaticTaxEligibility `json:"automatic_tax_eligibility"`
+	// UpdatedAt 最近更新时间。必填。
+	UpdatedAt string `json:"updated_at"`
 }
 
 // CreateBillingCustomerRequest represents a request to create a billing customer.
@@ -145,7 +149,7 @@ type ListBillingCustomersRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_customers/create.md
 func (s *Service) CreateBillingCustomer(ctx context.Context, req *CreateBillingCustomerRequest, opts ...sdk.RequestOption) (*BillingCustomer, error) {
 	var resp BillingCustomer
-	err := s.doer.Do(ctx, "POST", "/api/v1/billing_customers/create", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/billing_customers/create", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -154,7 +158,7 @@ func (s *Service) CreateBillingCustomer(ctx context.Context, req *CreateBillingC
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_customers/retrieve.md
 func (s *Service) GetBillingCustomer(ctx context.Context, id string, opts ...sdk.RequestOption) (*BillingCustomer, error) {
 	var resp BillingCustomer
-	err := s.doer.Do(ctx, "GET", "/api/v1/billing_customers/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/billing_customers/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -163,7 +167,7 @@ func (s *Service) GetBillingCustomer(ctx context.Context, id string, opts ...sdk
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_customers/update.md
 func (s *Service) UpdateBillingCustomer(ctx context.Context, id string, req *UpdateBillingCustomerRequest, opts ...sdk.RequestOption) (*BillingCustomer, error) {
 	var resp BillingCustomer
-	err := s.doer.Do(ctx, "POST", "/api/v1/billing_customers/"+id+"/update", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/billing_customers/"+id+"/update", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -172,6 +176,6 @@ func (s *Service) UpdateBillingCustomer(ctx context.Context, id string, req *Upd
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_customers/list.md
 func (s *Service) ListBillingCustomers(ctx context.Context, req *ListBillingCustomersRequest, opts ...sdk.RequestOption) (*ListResult[BillingCustomer], error) {
 	var resp ListResult[BillingCustomer]
-	err := s.doer.Do(ctx, "GET", "/api/v1/billing_customers", req, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/billing_customers", req, &resp, opts...)
 	return &resp, err
 }

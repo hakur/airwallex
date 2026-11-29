@@ -8,14 +8,30 @@ import (
 
 // SubscriptionItemInput 订阅项请求输入。
 type SubscriptionItemInput struct {
+	// Deleted 是否删除该订阅项。可选。
+	Deleted bool `json:"deleted,omitempty"`
 	// Discounts 折扣列表。可选。
 	Discounts []DiscountInput `json:"discounts,omitempty"`
+	// ID 订阅项唯一标识符（更新/删除时指定）。可选。
+	ID string `json:"id,omitempty"`
 	// Metadata 元数据。可选。
 	Metadata map[string]string `json:"metadata,omitempty"`
+	// Price 价格定义（创建时内嵌）。可选。
+	Price *InvoiceLineItemPriceInput `json:"price,omitempty"`
 	// PriceID 价格唯一标识符。必填。
 	PriceID string `json:"price_id"`
+	// RateCardID 价目表唯一标识符（与 price_id 互斥）。可选。
+	RateCardID string `json:"rate_card_id,omitempty"`
+	// RateCardVersion 锁定的价目表版本号。可选。
+	RateCardVersion int32 `json:"rate_card_version,omitempty"`
 	// Quantity 数量。可选。
 	Quantity int32 `json:"quantity,omitempty"`
+	// ProrationMode 按比例处理方式（预览/更新场景）。可选。
+	ProrationMode ProrationBehavior `json:"proration_mode,omitempty"`
+	// ProrationValue 自定义按比例收退金额。可选。
+	ProrationValue *ProrationValue `json:"proration_value,omitempty"`
+	// TaxPercent 有效税率百分比。可选。
+	TaxPercent float64 `json:"tax_percent,omitempty"`
 }
 
 // UpdateSubscriptionItemInput 更新订阅项输入。
@@ -28,12 +44,30 @@ type UpdateSubscriptionItemInput struct {
 	ID string `json:"id,omitempty"`
 	// Metadata 元数据。可选。
 	Metadata map[string]string `json:"metadata,omitempty"`
+	// Price 价格定义（更新时内嵌）。可选。
+	Price *InvoiceLineItemPriceInput `json:"price,omitempty"`
 	// PriceID 价格唯一标识符。可选。
 	PriceID string `json:"price_id,omitempty"`
 	// ProrationMode 按比例退款行为。可选。
 	ProrationMode ProrationBehavior `json:"proration_mode,omitempty"`
+	// ProrationValue 自定义按比例收退金额。可选。
+	ProrationValue *ProrationValue `json:"proration_value,omitempty"`
+	// RateCardID 价目表唯一标识符。可选。
+	RateCardID string `json:"rate_card_id,omitempty"`
+	// RateCardVersion 锁定的价目表版本号。可选。
+	RateCardVersion int32 `json:"rate_card_version,omitempty"`
 	// Quantity 数量。可选。
 	Quantity int32 `json:"quantity,omitempty"`
+	// TaxPercent 有效税率百分比。可选。
+	TaxPercent float64 `json:"tax_percent,omitempty"`
+}
+
+// ProrationValue 自定义按比例收退金额（proration_mode 为 CUSTOM 时必填）。
+type ProrationValue struct {
+	// ChargeAmount 收费金额（十进制字符串）。可选。
+	ChargeAmount string `json:"charge_amount,omitempty"`
+	// CreditAmount 退费金额（十进制字符串）。可选。
+	CreditAmount string `json:"credit_amount,omitempty"`
 }
 
 // CreateSubscriptionRequest 创建订阅请求。
@@ -76,6 +110,8 @@ type CreateSubscriptionRequest struct {
 	StartsAt string `json:"starts_at,omitempty"`
 	// TrialEndsAt 试用结束时间。可选。
 	TrialEndsAt string `json:"trial_ends_at,omitempty"`
+	// EnableAutomaticTax 是否启用自动税务。可选。
+	EnableAutomaticTax bool `json:"enable_automatic_tax,omitempty"`
 }
 
 // UpdateSubscriptionRequest 更新订阅请求。
@@ -118,6 +154,12 @@ type UpdateSubscriptionRequest struct {
 	RemainingDuration *Duration `json:"remaining_duration,omitempty"`
 	// TrialEndsAt 试用结束时间。可选。
 	TrialEndsAt string `json:"trial_ends_at,omitempty"`
+	// EnableAutomaticTax 是否启用自动税务。可选。
+	EnableAutomaticTax bool `json:"enable_automatic_tax,omitempty"`
+	// ProrationDate 按比例计算时间戳（须在当前账单周期内）。可选。
+	ProrationDate string `json:"proration_date,omitempty"`
+	// StartsAt 开始时间（仅 PENDING 订阅可改）。可选。
+	StartsAt string `json:"starts_at,omitempty"`
 }
 
 // CancelSubscriptionRequest 取消订阅请求。
@@ -150,6 +192,10 @@ type SubscriptionItem struct {
 	SubscriptionID string `json:"subscription_id"`
 	// UpdatedAt 更新时间。必填。
 	UpdatedAt string `json:"updated_at"`
+	// RateCardVersion 锁定的价目表版本（与 price 互斥）。可选。
+	RateCardVersion *RateCardVersionRef `json:"rate_card_version,omitempty"`
+	// TaxPercent 有效税率百分比。可选。
+	TaxPercent float64 `json:"tax_percent,omitempty"`
 }
 
 // Subscription 订阅响应。
@@ -212,6 +258,10 @@ type Subscription struct {
 	TrialStartsAt string `json:"trial_starts_at,omitempty"`
 	// UpdatedAt 更新时间。必填。
 	UpdatedAt string `json:"updated_at"`
+	// AutomaticTaxStatus 自动税务状态。必填。
+	AutomaticTaxStatus AutomaticTaxStatus `json:"automatic_tax_status"`
+	// EnableAutomaticTax 是否启用自动税务。必填。
+	EnableAutomaticTax bool `json:"enable_automatic_tax"`
 }
 
 // ListSubscriptionsRequest 获取订阅列表请求。
@@ -239,7 +289,7 @@ type ListSubscriptionsRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/subscriptions/create.md
 func (s *Service) CreateSubscription(ctx context.Context, req *CreateSubscriptionRequest, opts ...sdk.RequestOption) (*Subscription, error) {
 	var resp Subscription
-	err := s.doer.Do(ctx, "POST", "/api/v1/subscriptions/create", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/subscriptions/create", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -248,7 +298,7 @@ func (s *Service) CreateSubscription(ctx context.Context, req *CreateSubscriptio
 // 官方文档: https://www.airwallex.com/docs/api/billing/subscriptions/retrieve.md
 func (s *Service) GetSubscription(ctx context.Context, id string, opts ...sdk.RequestOption) (*Subscription, error) {
 	var resp Subscription
-	err := s.doer.Do(ctx, "GET", "/api/v1/subscriptions/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/subscriptions/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -257,7 +307,7 @@ func (s *Service) GetSubscription(ctx context.Context, id string, opts ...sdk.Re
 // 官方文档: https://www.airwallex.com/docs/api/billing/subscriptions/update.md
 func (s *Service) UpdateSubscription(ctx context.Context, id string, req *UpdateSubscriptionRequest, opts ...sdk.RequestOption) (*Subscription, error) {
 	var resp Subscription
-	err := s.doer.Do(ctx, "POST", "/api/v1/subscriptions/"+id+"/update", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/subscriptions/"+id+"/update", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -266,7 +316,7 @@ func (s *Service) UpdateSubscription(ctx context.Context, id string, req *Update
 // 官方文档: https://www.airwallex.com/docs/api/billing/subscriptions/cancel.md
 func (s *Service) CancelSubscription(ctx context.Context, id string, req *CancelSubscriptionRequest, opts ...sdk.RequestOption) (*Subscription, error) {
 	var resp Subscription
-	err := s.doer.Do(ctx, "POST", "/api/v1/subscriptions/"+id+"/cancel", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/subscriptions/"+id+"/cancel", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -275,7 +325,7 @@ func (s *Service) CancelSubscription(ctx context.Context, id string, req *Cancel
 // 官方文档: https://www.airwallex.com/docs/api/billing/subscriptions/list.md
 func (s *Service) ListSubscriptions(ctx context.Context, req *ListSubscriptionsRequest, opts ...sdk.RequestOption) (*ListResult[Subscription], error) {
 	var resp ListResult[Subscription]
-	err := s.doer.Do(ctx, "GET", "/api/v1/subscriptions", req, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/subscriptions", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -284,7 +334,7 @@ func (s *Service) ListSubscriptions(ctx context.Context, req *ListSubscriptionsR
 // 官方文档: https://www.airwallex.com/docs/api/billing/subscriptions/list.md
 func (s *Service) ListSubscriptionItems(ctx context.Context, subscriptionID string, opts ...sdk.RequestOption) (*ListResult[SubscriptionItem], error) {
 	var resp ListResult[SubscriptionItem]
-	err := s.doer.Do(ctx, "GET", "/api/v1/subscriptions/"+subscriptionID+"/items", nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/subscriptions/"+subscriptionID+"/items", nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -293,6 +343,6 @@ func (s *Service) ListSubscriptionItems(ctx context.Context, subscriptionID stri
 // 官方文档: https://www.airwallex.com/docs/api/billing/subscriptions/retrieve.md
 func (s *Service) GetSubscriptionItem(ctx context.Context, subscriptionID, itemID string, opts ...sdk.RequestOption) (*SubscriptionItem, error) {
 	var resp SubscriptionItem
-	err := s.doer.Do(ctx, "GET", "/api/v1/subscriptions/"+subscriptionID+"/items/"+itemID, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/subscriptions/"+subscriptionID+"/items/"+itemID, nil, &resp, opts...)
 	return &resp, err
 }

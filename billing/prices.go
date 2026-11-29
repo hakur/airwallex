@@ -48,6 +48,9 @@ type Price struct {
 	// Recurring is the recurring configuration. Optional.
 	// Recurring 周期性配置。可选。
 	Recurring *Recurring `json:"recurring,omitempty"`
+	// Product is the associated product object. Optional.
+	// Product 关联的产品对象。可选。
+	Product *Product `json:"product,omitempty"`
 	// Tiers is the list of pricing tiers. Optional.
 	// Tiers 价格层级列表。可选。
 	Tiers []PriceTier `json:"tiers,omitempty"`
@@ -57,6 +60,12 @@ type Price struct {
 	// UnitAmount is the unit amount. Optional.
 	// UnitAmount 单价。可选。
 	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// TaxIncluded 价格是否含税。必填。
+	TaxIncluded bool `json:"tax_included"`
+	// Lot 批量计费分组（PER_UNIT 适用）。可选。
+	Lot *Lot `json:"lot,omitempty"`
+	// UnitDescription 计费单位描述。可选。
+	UnitDescription string `json:"unit_description,omitempty"`
 	// UpdatedAt is the update time. Required.
 	UpdatedAt string `json:"updated_at"`
 }
@@ -92,12 +101,20 @@ type CreatePriceRequest struct {
 	Tiers []PriceTier `json:"tiers,omitempty"`
 	// UnitAmount 单价。可选。
 	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// Lot 批量计费分组（PER_UNIT 适用）。可选。
+	Lot *Lot `json:"lot,omitempty"`
+	// TaxIncluded 价格是否含税。可选。
+	TaxIncluded bool `json:"tax_included,omitempty"`
+	// UnitDescription 计费单位描述。可选。
+	UnitDescription string `json:"unit_description,omitempty"`
 }
 
 // UpdatePriceRequest represents a request to update a price.
 // UpdatePriceRequest 更新价格请求。
-// 根据官方文档，仅支持更新以下字段：active、description、metadata。
+// 根据官方文档，仅支持更新以下字段：request_id、active、description、metadata。
 type UpdatePriceRequest struct {
+	// RequestID 请求唯一标识符。可选。
+	RequestID string `json:"request_id,omitempty"`
 	// Active 是否活跃。可选。
 	Active bool `json:"active,omitempty"`
 	// Description 描述。可选。
@@ -130,7 +147,7 @@ type ListPricesRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/prices/create.md
 func (s *Service) CreatePrice(ctx context.Context, req *CreatePriceRequest, opts ...sdk.RequestOption) (*Price, error) {
 	var resp Price
-	err := s.doer.Do(ctx, "POST", "/api/v1/prices/create", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/prices/create", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -139,7 +156,7 @@ func (s *Service) CreatePrice(ctx context.Context, req *CreatePriceRequest, opts
 // 官方文档: https://www.airwallex.com/docs/api/billing/prices/retrieve.md
 func (s *Service) GetPrice(ctx context.Context, id string, opts ...sdk.RequestOption) (*Price, error) {
 	var resp Price
-	err := s.doer.Do(ctx, "GET", "/api/v1/prices/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/prices/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -148,7 +165,7 @@ func (s *Service) GetPrice(ctx context.Context, id string, opts ...sdk.RequestOp
 // 官方文档: https://www.airwallex.com/docs/api/billing/prices/update.md
 func (s *Service) UpdatePrice(ctx context.Context, id string, req *UpdatePriceRequest, opts ...sdk.RequestOption) (*Price, error) {
 	var resp Price
-	err := s.doer.Do(ctx, "POST", "/api/v1/prices/"+id+"/update", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/prices/"+id+"/update", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -157,6 +174,6 @@ func (s *Service) UpdatePrice(ctx context.Context, id string, req *UpdatePriceRe
 // 官方文档: https://www.airwallex.com/docs/api/billing/prices/list.md
 func (s *Service) ListPrices(ctx context.Context, req *ListPricesRequest, opts ...sdk.RequestOption) (*ListResult[Price], error) {
 	var resp ListResult[Price]
-	err := s.doer.Do(ctx, "GET", "/api/v1/prices", req, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/prices", req, &resp, opts...)
 	return &resp, err
 }

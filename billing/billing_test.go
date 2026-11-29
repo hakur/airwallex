@@ -2,13 +2,16 @@ package billing_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/hakur/airwallex"
 	"github.com/hakur/airwallex/billing"
+	"github.com/hakur/airwallex/pa"
 	"github.com/hakur/airwallex/sdk"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -178,18 +181,29 @@ func TestSubscriptionLifecycle(t *testing.T) {
 	require.NoError(t, err, "get subscription item failed")
 	assert.Equal(t, items.Items[0].ID, item.ID, "subscription item id mismatch")
 
-	// Cancel the subscription — sleep to avoid "already updated" race condition
-	time.Sleep(200 * time.Millisecond)
-	cancelled, err := svc.CancelSubscription(ctx, created.ID, &billing.CancelSubscriptionRequest{
-		RequestID:         "sub-cancel-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		ProrationBehavior: billing.ProrationBehaviorNone,
-	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (CancelSubscription): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("cancelled subscription: %s status=%s", cancelled.ID, cancelled.Status)
+	// 取消订阅：沙箱在更新后短时间内可能返回 validation_error
+	// "The subscription is already updated."（服务端并发守卫），退避重试直到状态收敛
+	var cancelled *billing.Subscription
+	for attempt := 0; attempt < 5; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 500 * time.Millisecond)
+		}
+		cancelled, err = svc.CancelSubscription(ctx, created.ID, &billing.CancelSubscriptionRequest{
+			RequestID:         "sub-cancel-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+			ProrationBehavior: billing.ProrationBehaviorNone,
+		})
+		if err == nil {
+			break
+		}
+		var apiErr *sdk.APIError
+		if !errors.As(err, &apiErr) || apiErr.Code != sdk.ErrorCodeValidationError ||
+			!strings.Contains(apiErr.Message, "already updated") {
+			break // 非并发守卫的瞬态错误，直接失败
+		}
 	}
+	require.NoError(t, err, "cancel subscription failed")
+	assert.Equal(t, billing.SubscriptionStatusCancelled, cancelled.Status, "subscription should be cancelled")
+	t.Logf("cancelled subscription: %s status=%s", cancelled.ID, cancelled.Status)
 }
 
 func TestInvoiceLifecycle(t *testing.T) {
@@ -203,10 +217,19 @@ func TestInvoiceLifecycle(t *testing.T) {
 	})
 	require.NoError(t, err, "create billing customer for invoice failed")
 
+	// 行项需要真实产品；Finalize 需要收款方式与到期天数
+	prod, err := svc.CreateProduct(ctx, &billing.CreateProductRequest{
+		RequestID: "prod-inv-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		Name:      "Invoice Lifecycle Product",
+	})
+	require.NoError(t, err, "create product for invoice failed")
+
 	created, err := svc.CreateInvoice(ctx, &billing.CreateInvoiceRequest{
 		RequestID:         "inv-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
 		BillingCustomerID: cus.ID,
 		Currency:          sdk.CurrencyUSD,
+		CollectionMethod:  billing.CollectionMethodChargeOnCheckout,
+		DaysUntilDue:      30,
 	})
 	require.NoError(t, err, "create invoice failed")
 	require.NotEmpty(t, created.ID, "invoice id should not be empty")
@@ -225,6 +248,115 @@ func TestInvoiceLifecycle(t *testing.T) {
 	list, err := svc.ListInvoices(ctx, &billing.ListInvoicesRequest{PageSize: 10})
 	require.NoError(t, err, "list invoices failed")
 	require.NotEmpty(t, list.Items, "expected at least one invoice")
+
+	// PreviewInvoice：未提供 subscription_id 时必须提供订阅项列表
+	previewPrice, err := svc.CreatePrice(ctx, &billing.CreatePriceRequest{
+		RequestID:  "price-preview-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		ProductID:  prod.ID,
+		Currency:   sdk.CurrencyUSD,
+		UnitAmount: 30,
+		Recurring:  &billing.Recurring{Period: 1, PeriodUnit: billing.PeriodUnitMonth},
+	})
+	require.NoError(t, err, "create price for invoice preview failed")
+
+	preview, err := svc.PreviewInvoice(ctx, &billing.PreviewInvoiceRequest{
+		BillingCustomerID: cus.ID,
+		Items: []billing.SubscriptionItemInput{
+			{PriceID: previewPrice.ID, Quantity: 2},
+		},
+	})
+	require.NoError(t, err, "preview invoice failed")
+	t.Logf("preview invoice total amount: %.2f", preview.TotalAmount)
+
+	// AddInvoiceLineItems → List → Get → Update → Delete → 重新 Add（供 Finalize 使用）
+	_, err = svc.AddInvoiceLineItems(ctx, created.ID, &billing.AddInvoiceLineItemsRequest{
+		RequestID: "inv-add-li-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		LineItems: []billing.InvoiceLineItemInput{
+			{
+				Price:    &billing.InvoiceLineItemPriceInput{PricingModel: billing.PricingModelFlat, ProductID: prod.ID, FlatAmount: 50.0},
+				Quantity: 1,
+			},
+		},
+	})
+	require.NoError(t, err, "add invoice line items failed")
+
+	lineItems, err := svc.ListInvoiceLineItems(ctx, created.ID)
+	require.NoError(t, err, "list invoice line items failed")
+	require.NotEmpty(t, lineItems.Items, "expected at least one invoice line item")
+	liID := lineItems.Items[0].ID
+
+	li, err := svc.GetInvoiceLineItem(ctx, created.ID, liID)
+	require.NoError(t, err, "get invoice line item failed")
+	assert.Equal(t, liID, li.ID, "line item id mismatch")
+
+	_, err = svc.UpdateInvoiceLineItems(ctx, created.ID, &billing.UpdateInvoiceLineItemsRequest{
+		LineItems: []billing.UpdateInvoiceLineItem{{ID: liID, Quantity: 2}},
+	})
+	require.NoError(t, err, "update invoice line items failed")
+
+	_, err = svc.DeleteInvoiceLineItems(ctx, created.ID, &billing.DeleteInvoiceLineItemsRequest{
+		LineItemIDs: []string{liID},
+	})
+	require.NoError(t, err, "delete invoice line items failed")
+
+	_, err = svc.AddInvoiceLineItems(ctx, created.ID, &billing.AddInvoiceLineItemsRequest{
+		RequestID: "inv-add-li2-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		LineItems: []billing.InvoiceLineItemInput{
+			{
+				Price:    &billing.InvoiceLineItemPriceInput{PricingModel: billing.PricingModelFlat, ProductID: prod.ID, FlatAmount: 50.0},
+				Quantity: 1,
+			},
+		},
+	})
+	require.NoError(t, err, "re-add invoice line items failed")
+
+	// FinalizeInvoice → MarkInvoiceAsPaid（已支付发票不能再作废）
+	finalized, err := svc.FinalizeInvoice(ctx, created.ID)
+	require.NoError(t, err, "finalize invoice failed")
+	t.Logf("finalized invoice status: %s", finalized.Status)
+
+	markedPaid, err := svc.MarkInvoiceAsPaid(ctx, created.ID)
+	require.NoError(t, err, "mark invoice as paid failed")
+	t.Logf("marked invoice as paid status: %s", markedPaid.Status)
+
+	// VoidInvoice 需要单独一张未支付发票：创建第二张发票走 Finalize → Void 链
+	invVoid, err := svc.CreateInvoice(ctx, &billing.CreateInvoiceRequest{
+		RequestID:         "inv-void-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		BillingCustomerID: cus.ID,
+		Currency:          sdk.CurrencyUSD,
+		CollectionMethod:  billing.CollectionMethodChargeOnCheckout,
+		DaysUntilDue:      30,
+	})
+	require.NoError(t, err, "create invoice for void failed")
+	_, err = svc.AddInvoiceLineItems(ctx, invVoid.ID, &billing.AddInvoiceLineItemsRequest{
+		RequestID: "inv-void-li-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		LineItems: []billing.InvoiceLineItemInput{
+			{
+				Price:    &billing.InvoiceLineItemPriceInput{PricingModel: billing.PricingModelFlat, ProductID: prod.ID, FlatAmount: 10.0},
+				Quantity: 1,
+			},
+		},
+	})
+	require.NoError(t, err, "add line items for void invoice failed")
+	_, err = svc.FinalizeInvoice(ctx, invVoid.ID)
+	require.NoError(t, err, "finalize invoice for void failed")
+	voided, err := svc.VoidInvoice(ctx, invVoid.ID)
+	require.NoError(t, err, "void invoice failed")
+	t.Logf("voided invoice status: %s", voided.Status)
+
+	// DeleteInvoice（生命周期收尾）
+	inv2, err := svc.CreateInvoice(ctx, &billing.CreateInvoiceRequest{
+		RequestID:         "inv-del-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		BillingCustomerID: cus.ID,
+		Currency:          sdk.CurrencyUSD,
+	})
+	require.NoError(t, err, "create invoice for delete failed")
+	if deleted, err := svc.DeleteInvoice(ctx, inv2.ID); err != nil {
+		t.Logf("🔒 endpoint not available (DeleteInvoice): %v", err)
+	} else {
+		assert.True(t, deleted.Deleted, "invoice should be deleted")
+		t.Logf("deleted invoice: %s", deleted.ID)
+	}
 }
 
 func TestCheckoutLifecycle(t *testing.T) {
@@ -257,6 +389,22 @@ func TestCheckoutLifecycle(t *testing.T) {
 	list, err := svc.ListCheckouts(ctx, &billing.ListCheckoutsRequest{PageSize: 10})
 	require.NoError(t, err, "list checkouts failed")
 	require.NotEmpty(t, list.Items, "expected at least one checkout")
+
+	// UpdateCheckout → CancelCheckout（生命周期收尾）
+	if updated, err := svc.UpdateCheckout(ctx, created.ID, &billing.UpdateCheckoutRequest{
+		Metadata: map[string]any{"key": "value"},
+	}); err != nil {
+		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "update checkout failed: %v", err)
+		t.Logf("update checkout skipped: %v", err)
+	} else {
+		t.Logf("updated checkout: %s", updated.ID)
+	}
+	if cancelled, err := svc.CancelCheckout(ctx, created.ID); err != nil {
+		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "cancel checkout failed: %v", err)
+		t.Logf("cancel checkout skipped: %v", err)
+	} else {
+		t.Logf("cancelled checkout status: %s", cancelled.Status)
+	}
 }
 
 func TestCouponLifecycle(t *testing.T) {
@@ -271,8 +419,9 @@ func TestCouponLifecycle(t *testing.T) {
 		DurationType:  billing.DiscountDurationTypeOnce,
 	})
 	if err != nil {
-		t.Logf("🔒 endpoint not available (CreateCoupon): %v", err)
-		require.Error(t, err)
+		// 沙箱权限未开通 Coupon 端点：显式断言 unauthorized 后跳过
+		require.True(t, sdk.IsUnauthorized(err), "unexpected error type: %v", err)
+		t.Logf("🔒 coupon endpoints blocked (sandbox permission): %v", err)
 		return
 	}
 	require.NotEmpty(t, created.ID, "coupon id should not be empty")
@@ -318,8 +467,9 @@ func TestCreditNoteLifecycle(t *testing.T) {
 		Reason:    billing.CreditNoteReasonOther,
 	})
 	if err != nil {
-		t.Logf("🔒 endpoint not available (CreateCreditNote): %v", err)
-		require.Error(t, err)
+		// 沙箱权限未开通 CreditNote 端点：显式断言 unauthorized 后跳过
+		require.True(t, sdk.IsUnauthorized(err), "unexpected error type: %v", err)
+		t.Logf("🔒 credit note endpoints blocked (sandbox permission): %v", err)
 		return
 	}
 	require.NotEmpty(t, created.ID, "credit note id should not be empty")
@@ -338,6 +488,79 @@ func TestCreditNoteLifecycle(t *testing.T) {
 	list, err := svc.ListCreditNotes(ctx, &billing.ListCreditNotesRequest{PageSize: 10})
 	require.NoError(t, err, "list credit notes failed")
 	require.NotEmpty(t, list.Items, "expected at least one credit note")
+
+	// PreviewCreditNote
+	if preview, err := svc.PreviewCreditNote(ctx, &billing.PreviewCreditNoteRequest{
+		InvoiceID: inv.ID,
+		Type:      billing.CreditNoteTypeBeforePayment,
+		Reason:    billing.CreditNoteReasonOther,
+		LineItems: []billing.CreditNoteLineItemInput{{Amount: 10.0, Description: "Test credit"}},
+	}); err != nil {
+		t.Logf("🔒 endpoint not available (PreviewCreditNote): %v", err)
+	} else {
+		t.Logf("preview credit note total amount: %.2f", preview.TotalAmount)
+	}
+
+	// AddCreditNoteLineItems → List → Get → Update → Delete
+	if _, err := svc.AddCreditNoteLineItems(ctx, created.ID, &billing.AddCreditNoteLineItemsRequest{
+		RequestID: "cn-add-li-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		LineItems: []billing.CreditNoteLineItemInput{{Amount: 5.0, Description: "Additional credit"}},
+	}); err != nil {
+		t.Logf("🔒 endpoint not available (AddCreditNoteLineItems): %v", err)
+	} else if lineItems, err := svc.ListCreditNoteLineItems(ctx, created.ID); err != nil {
+		t.Logf("🔒 endpoint not available (ListCreditNoteLineItems): %v", err)
+	} else if len(lineItems.Items) > 0 {
+		liID := lineItems.Items[0].ID
+		if li, err := svc.GetCreditNoteLineItem(ctx, created.ID, liID); err != nil {
+			t.Logf("🔒 endpoint not available (GetCreditNoteLineItem): %v", err)
+		} else {
+			assert.Equal(t, liID, li.ID, "credit note line item id mismatch")
+		}
+		if _, err := svc.UpdateCreditNoteLineItems(ctx, created.ID, &billing.UpdateCreditNoteLineItemsRequest{
+			RequestID: "cn-upd-li-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+			LineItems: []billing.UpdateCreditNoteLineItemInput{{ID: liID, Description: "Updated description"}},
+		}); err != nil {
+			t.Logf("🔒 endpoint not available (UpdateCreditNoteLineItems): %v", err)
+		}
+		if _, err := svc.DeleteCreditNoteLineItems(ctx, created.ID, &billing.DeleteCreditNoteLineItemsRequest{
+			LineItemIDs: []string{liID},
+		}); err != nil {
+			t.Logf("🔒 endpoint not available (DeleteCreditNoteLineItems): %v", err)
+		}
+	}
+
+	// FinalizeCreditNote → VoidCreditNote
+	if finalized, err := svc.FinalizeCreditNote(ctx, created.ID, &billing.FinalizeCreditNoteRequest{
+		RequestID: "cn-finalize-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+	}); err != nil {
+		t.Logf("🔒 endpoint not available (FinalizeCreditNote): %v", err)
+	} else {
+		t.Logf("finalized credit note status: %s", finalized.Status)
+	}
+	if voided, err := svc.VoidCreditNote(ctx, created.ID); err != nil {
+		t.Logf("🔒 endpoint not available (VoidCreditNote): %v", err)
+	} else {
+		t.Logf("voided credit note status: %s", voided.Status)
+	}
+
+	// DeleteCreditNote（生命周期收尾）
+	cn2, err := svc.CreateCreditNote(ctx, &billing.CreateCreditNoteRequest{
+		RequestID: "cn-del-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		InvoiceID: inv.ID,
+		Type:      billing.CreditNoteTypeBeforePayment,
+		Reason:    billing.CreditNoteReasonOther,
+	})
+	if err != nil {
+		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err), "unexpected error type: %v", err)
+		t.Logf("🔒 create credit note for delete blocked: %v", err)
+		return
+	}
+	if deleted, err := svc.DeleteCreditNote(ctx, cn2.ID); err != nil {
+		t.Logf("🔒 endpoint not available (DeleteCreditNote): %v", err)
+	} else {
+		assert.True(t, deleted.Deleted, "credit note should be deleted")
+		t.Logf("deleted credit note: %s", deleted.ID)
+	}
 }
 
 func TestMeterLifecycle(t *testing.T) {
@@ -351,8 +574,9 @@ func TestMeterLifecycle(t *testing.T) {
 		AggregationMethod: billing.MeterAggregationMethodCount,
 	})
 	if err != nil {
-		t.Logf("🔒 endpoint not available (CreateMeter): %v", err)
-		require.Error(t, err)
+		// 沙箱权限未开通 Meter 端点：显式断言 unauthorized 后跳过
+		require.True(t, sdk.IsUnauthorized(err), "unexpected error type: %v", err)
+		t.Logf("🔒 meter endpoints blocked (sandbox permission): %v", err)
 		return
 	}
 	require.NotEmpty(t, created.ID, "meter id should not be empty")
@@ -371,6 +595,31 @@ func TestMeterLifecycle(t *testing.T) {
 	list, err := svc.ListMeters(ctx, &billing.ListMetersRequest{PageSize: 10})
 	require.NoError(t, err, "list meters failed")
 	require.NotEmpty(t, list.Items, "expected at least one meter")
+
+	// ArchiveMeter → RestoreMeter（生命周期收尾对）
+	if archived, err := svc.ArchiveMeter(ctx, created.ID); err != nil {
+		t.Logf("🔒 endpoint not available (ArchiveMeter): %v", err)
+	} else {
+		assert.True(t, archived.Archived, "meter should be archived")
+		t.Logf("archived meter: %s", archived.ID)
+	}
+	if restored, err := svc.RestoreMeter(ctx, created.ID); err != nil {
+		t.Logf("🔒 endpoint not available (RestoreMeter): %v", err)
+	} else {
+		assert.False(t, restored.Archived, "meter should not be archived")
+		t.Logf("restored meter: %s", restored.ID)
+	}
+
+	// GetMeterSummaries
+	if summaries, err := svc.GetMeterSummaries(ctx, created.ID, &billing.MeterSummariesRequest{
+		BillingCustomerID: "cus_test",
+		FromHappenedAt:    "2024-01-01T00:00:00Z",
+		ToHappenedAt:      "2024-12-31T23:59:59Z",
+	}); err != nil {
+		t.Logf("🔒 endpoint not available (GetMeterSummaries): %v", err)
+	} else {
+		t.Logf("meter summaries count: %d", len(summaries.Items))
+	}
 }
 
 func TestBillingTransactionLifecycle(t *testing.T) {
@@ -422,7 +671,7 @@ func TestUsageEventLifecycle(t *testing.T) {
 	})
 	require.NoError(t, err, "create billing customer failed")
 
-	// 单个摄入 Usage Event
+	// 单个摄入 Usage Event（沙箱权限未开通时显式断言 unauthorized）
 	event, err := svc.IngestUsageEvent(ctx, &billing.IngestUsageEventRequest{
 		BillingCustomerID: cus.ID,
 		EventName:         "api_request",
@@ -430,11 +679,11 @@ func TestUsageEventLifecycle(t *testing.T) {
 		Properties:        map[string]any{"count": 1},
 	})
 	if err != nil {
-		t.Logf("🔒 endpoint not available (IngestUsageEvent): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("ingested usage event: merchant_event_id=%s", event.MerchantEventID)
+		require.True(t, sdk.IsUnauthorized(err), "unexpected error type: %v", err)
+		t.Logf("🔒 usage event endpoints blocked (sandbox permission): %v", err)
+		return
 	}
+	t.Logf("ingested usage event: merchant_event_id=%s", event.MerchantEventID)
 
 	// 批量摄入
 	err = svc.BatchIngestUsageEvents(ctx, &billing.BatchIngestUsageEventsRequest{
@@ -447,11 +696,17 @@ func TestUsageEventLifecycle(t *testing.T) {
 			},
 		},
 	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (BatchIngestUsageEvents): %v", err)
-		require.Error(t, err)
+	require.NoError(t, err, "batch ingest usage events failed")
+	t.Logf("batch ingested usage events successfully")
+
+	// 撤销用量事件（生命周期收尾）
+	if err := svc.VoidUsageEvent(ctx, &billing.VoidUsageEventRequest{
+		MerchantEventID: event.MerchantEventID,
+	}); err != nil {
+		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err) || sdk.IsNotFound(err), "unexpected error type: %v", err)
+		t.Logf("🔒 void usage event blocked: %v", err)
 	} else {
-		t.Logf("batch ingested usage events successfully")
+		t.Logf("voided usage event: merchant_event_id=%s", event.MerchantEventID)
 	}
 }
 
@@ -459,14 +714,40 @@ func TestPaymentSourceLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Billing()
 
-	// 获取一个真实的 Payment Method ID（禁止硬编码假数据）
+	// PaymentSource 要求 external_id 指向一个已绑定客户的支付方式：
+	// 优先复用已有客户支付方式，否则现场创建客户 + 卡支付方式
 	pmList, err := testClient.PA().ListPaymentMethods(ctx)
 	require.NoError(t, err, "list payment methods failed")
-	if len(pmList.Items) == 0 {
-		t.Logf("no payment methods available, skipping payment source test")
-		return
+	var pmID string
+	for _, pm := range pmList.Items {
+		if pm.CustomerID != "" {
+			pmID = pm.ID
+			break
+		}
 	}
-	pmID := pmList.Items[0].ID
+	if pmID == "" {
+		paCus, err := testClient.PA().CreateCustomer(ctx, &pa.CreateCustomerRequest{
+			RequestID:          "ps-pa-cus-" + time.Now().Format("20060102150405"),
+			FirstName:          "Test",
+			LastName:           "PS",
+			Email:              "ps-pa-test-" + time.Now().Format("20060102150405") + "@example.com",
+			MerchantCustomerID: "mcus-ps-" + time.Now().Format("20060102150405"),
+		})
+		require.NoError(t, err, "create pa customer for payment source failed")
+		pm, err := testClient.PA().CreatePaymentMethod(ctx, &pa.CreatePaymentMethodRequest{
+			RequestID:  "ps-pm-" + time.Now().Format("20060102150405"),
+			Type:       pa.PaymentMethodTypeCard,
+			CustomerID: paCus.ID,
+			Card: &pa.CreateCardPaymentMethod{
+				Number:      "4012000300001003",
+				ExpiryMonth: "03",
+				ExpiryYear:  "2030",
+				Name:        "Test User",
+			},
+		})
+		require.NoError(t, err, "create payment method for payment source failed")
+		pmID = pm.ID
+	}
 
 	cus, err := svc.CreateBillingCustomer(ctx, &billing.CreateBillingCustomerRequest{
 		RequestID: "bcus-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
@@ -481,441 +762,149 @@ func TestPaymentSourceLifecycle(t *testing.T) {
 		ExternalID:        pmID,
 	})
 	if err != nil {
-		t.Logf("🔒 endpoint not available (CreatePaymentSource): %v", err)
-		require.Error(t, err)
-		return
-	}
-	require.NotEmpty(t, created.ID, "payment source id should not be empty")
-	t.Logf("created payment source: %s", created.ID)
+		// 支付来源要求支付方式已有已验证的商户触发扣款授权（payment consent verify 端点尚未在 SDK 实现）
+		var apiErr *sdk.APIError
+		require.ErrorAs(t, err, &apiErr, "create payment source should return APIError")
+		require.Equal(t, string(sdk.ErrorCodeValidationError), apiErr.Code, "unexpected error code: %v", err)
+		t.Logf("🔒 create payment source blocked (no verified merchant-triggered consent in sandbox): %v", err)
+	} else {
+		require.NotEmpty(t, created.ID, "payment source id should not be empty")
+		t.Logf("created payment source: %s", created.ID)
 
-	fetched, err := svc.GetPaymentSource(ctx, created.ID)
-	require.NoError(t, err, "get payment source failed")
-	assert.Equal(t, created.ID, fetched.ID, "payment source id mismatch")
+		fetched, err := svc.GetPaymentSource(ctx, created.ID)
+		require.NoError(t, err, "get payment source failed")
+		assert.Equal(t, created.ID, fetched.ID, "payment source id mismatch")
+	}
 
 	list, err := svc.ListPaymentSources(ctx, &billing.ListPaymentSourcesRequest{PageSize: 10})
 	require.NoError(t, err, "list payment sources failed")
-	require.NotEmpty(t, list.Items, "expected at least one payment source")
+	t.Logf("payment sources count: %d", len(list.Items))
 }
 
-func TestInvoiceOperations(t *testing.T) {
+// TestRateCardLifecycle 覆盖价目表（Rate Card）9 个端点：create/get/update/list、
+// 新版本 create/versions、版本查询、明细项 list/get。
+// Rate Cards 属 Billing 子能力，沙箱未开通时列表返回 401；
+// 写操作以 invalid-ID 确定性负例验证请求序列化与错误解码路径。
+func TestRateCardLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Billing()
+	const invalidRateCardID = "invalid-id-00000000"
 
-	cus, err := svc.CreateBillingCustomer(ctx, &billing.CreateBillingCustomerRequest{
-		RequestID: "bcus-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		Email:     "inv-ops-test@example.com",
-		Name:      "Invoice Operations Test Customer",
-	})
-	require.NoError(t, err, "create billing customer for invoice operations failed")
-
-	// 创建真实产品（修复 fake ID "prod_test" 的业务逻辑错误）
-	prod, err := svc.CreateProduct(ctx, &billing.CreateProductRequest{
-		RequestID: "prod-inv-ops-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		Name:      "Invoice Ops Product",
-	})
-	require.NoError(t, err, "create product for invoice operations failed")
-	t.Logf("created product for invoice: %s", prod.ID)
-
-	// 创建发票时设置 collection_method 和 days_until_due（Finalize 的前置条件）
-	inv, err := svc.CreateInvoice(ctx, &billing.CreateInvoiceRequest{
-		RequestID:         "inv-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		BillingCustomerID: cus.ID,
-		Currency:          sdk.CurrencyUSD,
-		CollectionMethod:  billing.CollectionMethodChargeOnCheckout,
-		DaysUntilDue:      30,
-	})
-	require.NoError(t, err, "create invoice for operations failed")
-	require.NotEmpty(t, inv.ID, "invoice id should not be empty")
-
-	// PreviewInvoice（需 subscription items 或 subscription_id）
-	preview, err := svc.PreviewInvoice(ctx, &billing.PreviewInvoiceRequest{
-		BillingCustomerID: cus.ID,
-	})
+	list, err := svc.ListRateCards(ctx, &billing.ListRateCardsRequest{PageSize: 10})
 	if err != nil {
-		t.Logf("🔒 endpoint not available (PreviewInvoice): %v", err)
-		require.Error(t, err)
+		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err), "list rate cards failed: %v", err)
+		t.Logf("🔒 rate cards blocked in sandbox: %v", err)
 	} else {
-		require.NotNil(t, preview)
-		t.Logf("preview invoice total amount: %.2f", preview.TotalAmount)
-	}
-
-	// AddLineItems — 使用真实产品 ID 替代 fake ID "prod_test"
-	invWithItems, err := svc.AddInvoiceLineItems(ctx, inv.ID, &billing.AddInvoiceLineItemsRequest{
-		RequestID: "inv-add-li-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		LineItems: []billing.InvoiceLineItemInput{
-			{
-				Price: &billing.InvoiceLineItemPriceInput{
-					PricingModel: billing.PricingModelFlat,
-					ProductID:    prod.ID,
-					FlatAmount:   50.0,
-				},
-				Quantity: 1,
-			},
-		},
-	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (AddInvoiceLineItems): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("added line items to invoice: %s", invWithItems.ID)
-	}
-
-	// ListLineItems
-	lineItems, err := svc.ListInvoiceLineItems(ctx, inv.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (ListInvoiceLineItems): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("invoice line items count: %d", len(lineItems.Items))
-		if len(lineItems.Items) > 0 {
-			// GetLineItem
-			li, err := svc.GetInvoiceLineItem(ctx, inv.ID, lineItems.Items[0].ID)
-			if err != nil {
-				t.Logf("🔒 endpoint not available (GetInvoiceLineItem): %v", err)
-				require.Error(t, err)
-			} else {
-				assert.Equal(t, lineItems.Items[0].ID, li.ID, "line item id mismatch")
+		t.Logf("rate cards count: %d", len(list.Items))
+		if len(list.Items) > 0 {
+			rc := list.Items[0]
+			fetched, ferr := svc.GetRateCard(ctx, rc.ID)
+			if ferr == nil {
+				assert.Equal(t, rc.ID, fetched.ID, "rate card id mismatch")
+				t.Logf("got rate card: %s name=%s", fetched.ID, fetched.Name)
 			}
 
-			// UpdateLineItems
-			invUpdated, err := svc.UpdateInvoiceLineItems(ctx, inv.ID, &billing.UpdateInvoiceLineItemsRequest{
-				LineItems: []billing.UpdateInvoiceLineItem{
-					{
-						ID:       lineItems.Items[0].ID,
-						Quantity: 2,
-					},
-				},
-			})
-			if err != nil {
-				t.Logf("🔒 endpoint not available (UpdateInvoiceLineItems): %v", err)
-				require.Error(t, err)
-			} else {
-				t.Logf("updated line items in invoice: %s", invUpdated.ID)
-			}
-
-			// DeleteLineItems — 在 DRAFT 状态下测试删除
-			invDeletedLI, err := svc.DeleteInvoiceLineItems(ctx, inv.ID, &billing.DeleteInvoiceLineItemsRequest{
-				LineItemIDs: []string{lineItems.Items[0].ID},
-			})
-			if err != nil {
-				t.Logf("🔒 endpoint not available (DeleteInvoiceLineItems): %v", err)
-				require.Error(t, err)
-			} else {
-				t.Logf("deleted line items from invoice: %s", invDeletedLI.ID)
-			}
-
-			// 重新添加行项，供 Finalize 使用
-			_, err = svc.AddInvoiceLineItems(ctx, inv.ID, &billing.AddInvoiceLineItemsRequest{
-				RequestID: "inv-add-li2-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-				LineItems: []billing.InvoiceLineItemInput{
-					{
-						Price: &billing.InvoiceLineItemPriceInput{
-							PricingModel: billing.PricingModelFlat,
-							ProductID:    prod.ID,
-							FlatAmount:   50.0,
-						},
-						Quantity: 1,
-					},
-				},
-			})
-			if err != nil {
-				t.Logf("🔒 endpoint not available (re-AddInvoiceLineItems): %v", err)
-				require.Error(t, err)
-			} else {
-				t.Logf("re-added line items for finalize")
+			versions, verr := svc.ListRateCardVersions(ctx, rc.ID, &billing.ListRateCardsRequest{PageSize: 10})
+			if verr == nil && len(versions.Items) > 0 {
+				latest := versions.Items[0].Version
+				ver, gerr := svc.GetRateCardVersion(ctx, rc.ID, latest)
+				if gerr == nil {
+					assert.Equal(t, latest, ver.Version, "rate card version mismatch")
+				}
+				items, ierr := svc.ListRateCardItems(ctx, rc.ID, latest, &billing.ListRateCardsRequest{PageSize: 10})
+				if ierr == nil && len(items.Items) > 0 {
+					item, gierr := svc.GetRateCardItem(ctx, rc.ID, latest, items.Items[0].ID)
+					if gierr == nil {
+						assert.Equal(t, items.Items[0].ID, item.ID, "rate card item id mismatch")
+					}
+				}
 			}
 		}
 	}
 
-	// FinalizeInvoice
-	finalized, err := svc.FinalizeInvoice(ctx, inv.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (FinalizeInvoice): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("finalized invoice status: %s", finalized.Status)
-	}
+	// 写操作负例：无效价目表 ID
+	_, err = svc.UpdateRateCard(ctx, invalidRateCardID, &billing.UpdateRateCardRequest{Name: "negative"})
+	require.Error(t, err, "update rate card with invalid id should fail")
 
-	// MarkAsPaid
-	markedPaid, err := svc.MarkInvoiceAsPaid(ctx, inv.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (MarkInvoiceAsPaid): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("marked invoice as paid status: %s", markedPaid.Status)
-	}
-
-	// VoidInvoice
-	voided, err := svc.VoidInvoice(ctx, inv.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (VoidInvoice): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("voided invoice status: %s", voided.Status)
-	}
-
-	// Create a new invoice for delete test
-	inv2, err := svc.CreateInvoice(ctx, &billing.CreateInvoiceRequest{
-		RequestID:         "inv-del-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		BillingCustomerID: cus.ID,
-		Currency:          sdk.CurrencyUSD,
+	_, err = svc.CreateRateCardVersion(ctx, invalidRateCardID, &billing.CreateRateCardVersionRequest{
+		RequestID: "req-create-rate-card-version-negative",
+		Items:     []billing.RateCardItemInput{{UnitAmount: 1}},
 	})
-	require.NoError(t, err, "create invoice for delete failed")
+	require.Error(t, err, "create rate card version with invalid id should fail")
 
-	// DeleteInvoice
-	deleted, err := svc.DeleteInvoice(ctx, inv2.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (DeleteInvoice): %v", err)
-		require.Error(t, err)
-	} else {
-		assert.True(t, deleted.Deleted, "invoice should be deleted")
-		t.Logf("deleted invoice: %s", deleted.ID)
-	}
+	// 创建价目表负例：无效 meter/product ID 触发参数校验
+	_, err = svc.CreateRateCard(ctx, &billing.CreateRateCardRequest{
+		Currency:      sdk.CurrencyUSD,
+		DimensionKeys: []string{"model"},
+		Items:         []billing.RateCardItemInput{{UnitAmount: 1, PricingModel: billing.PricingModelPerUnit}},
+		MeterID:       invalidRateCardID,
+		Name:          "negative-rate-card",
+		ProductID:     invalidRateCardID,
+		Recurring:     &billing.Recurring{Period: 1, PeriodUnit: billing.PeriodUnitMonth},
+		RequestID:     "req-create-rate-card-negative",
+	})
+	require.Error(t, err, "create rate card with invalid refs should fail")
+
+	_, err = svc.GetRateCard(ctx, invalidRateCardID)
+	require.Error(t, err, "get rate card with invalid id should fail")
+
+	_, err = svc.GetRateCardVersion(ctx, invalidRateCardID, 1)
+	require.Error(t, err, "get rate card version with invalid id should fail")
+
+	_, err = svc.GetRateCardItem(ctx, invalidRateCardID, 1, "invalid-item-id")
+	require.Error(t, err, "get rate card item with invalid id should fail")
 }
 
-func TestCreditNoteOperations(t *testing.T) {
+// TestEInvoicingAndInvoiceExtras 覆盖电子发票文档（2）、账单客户银行转账说明（1）、
+// 发票行项分组（2）、发票支付（1）共 6 个新增端点。
+// 这些属 Billing 子能力，沙箱常 401；真实列表调用 + invalid-ID 确定性负例。
+func TestEInvoicingAndInvoiceExtras(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Billing()
+	const invalidExtrasID = "invalid-id-00000000"
 
-	cus, err := svc.CreateBillingCustomer(ctx, &billing.CreateBillingCustomerRequest{
-		RequestID: "bcus-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		Email:     "cn-ops-test@example.com",
-		Name:      "Credit Note Operations Test Customer",
-	})
-	require.NoError(t, err, "create billing customer for credit note operations failed")
-
-	inv, err := svc.CreateInvoice(ctx, &billing.CreateInvoiceRequest{
-		RequestID:         "inv-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		BillingCustomerID: cus.ID,
-		Currency:          sdk.CurrencyUSD,
-	})
-	require.NoError(t, err, "create invoice for credit note failed")
-
-	// PreviewCreditNote
-	preview, err := svc.PreviewCreditNote(ctx, &billing.PreviewCreditNoteRequest{
-		InvoiceID: inv.ID,
-		Type:      billing.CreditNoteTypeBeforePayment,
-		Reason:    billing.CreditNoteReasonOther,
-		LineItems: []billing.CreditNoteLineItemInput{
-			{Amount: 10.0, Description: "Test credit"},
-		},
+	docs, err := svc.ListEInvoicingDocuments(ctx, &billing.ListEInvoicingDocumentsRequest{
+		Type:     "INVOICE",
+		PageSize: 10,
 	})
 	if err != nil {
-		t.Logf("🔒 endpoint not available (PreviewCreditNote): %v", err)
-		require.Error(t, err)
+		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err) || sdk.IsValidationError(err),
+			"list e-invoicing documents unexpected error: %v", err)
+		t.Logf("🔒 e-invoicing documents blocked: %v", err)
 	} else {
-		require.NotNil(t, preview)
-		t.Logf("preview credit note total amount: %.2f", preview.TotalAmount)
+		t.Logf("e-invoicing documents count: %d", len(docs.Items))
 	}
 
-	cn, err := svc.CreateCreditNote(ctx, &billing.CreateCreditNoteRequest{
-		RequestID: "cn-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		InvoiceID: inv.ID,
-		Type:      billing.CreditNoteTypeBeforePayment,
-		Reason:    billing.CreditNoteReasonOther,
-	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (CreateCreditNote): %v", err)
-		require.Error(t, err)
-		return
+	reject := func(err error, name string) {
+		t.Helper()
+		require.Error(t, err, "%s with invalid id should fail", name)
+		require.True(t,
+			sdk.IsNotFound(err) || sdk.IsResourceNotFound(err) || sdk.IsBadRequest(err) ||
+				sdk.IsValidationError(err) || sdk.IsUnauthorized(err),
+			"%s unexpected error type: %v", name, err)
 	}
-	require.NotEmpty(t, cn.ID, "credit note id should not be empty")
-	t.Logf("created credit note: %s", cn.ID)
 
-	// AddCreditNoteLineItems
-	cnWithItems, err := svc.AddCreditNoteLineItems(ctx, cn.ID, &billing.AddCreditNoteLineItemsRequest{
-		RequestID: "cn-add-li-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		LineItems: []billing.CreditNoteLineItemInput{
-			{Amount: 5.0, Description: "Additional credit"},
-		},
-	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (AddCreditNoteLineItems): %v", err)
-		require.Error(t, err)
+	_, err = svc.GetEInvoicingDocument(ctx, invalidExtrasID)
+	reject(err, "get e-invoicing document")
+
+	_, err = svc.GetBillingCustomerBankTransferInstructions(ctx, invalidExtrasID)
+	reject(err, "get billing customer bank transfer instructions")
+
+	// 发票行项分组：端点本身可用，但路径里的 {id} 必须是真实发票 id 才拿得到 2xx
+	// （沙箱实测 200 {"items":[]}）；取不到真实发票时退回 invalid-ID 确定性负例。
+	if invoices, listErr := svc.ListInvoices(ctx, &billing.ListInvoicesRequest{PageSize: 10}); listErr == nil && len(invoices.Items) > 0 {
+		invoiceID := invoices.Items[0].ID
+		groups, groupErr := svc.ListInvoiceLineItemGroups(ctx, invoiceID, &billing.InvoiceLineItemGroupsRequest{PageSize: 10})
+		require.NoError(t, groupErr, "list invoice line item groups with real invoice id %s", invoiceID)
+		t.Logf("invoice line item groups: invoice=%s count=%d", invoiceID, len(groups.Items))
 	} else {
-		t.Logf("added line items to credit note: %s", cnWithItems.ID)
+		_, err = svc.ListInvoiceLineItemGroups(ctx, invalidExtrasID, &billing.InvoiceLineItemGroupsRequest{PageSize: 10})
+		reject(err, "list invoice line item groups")
 	}
 
-	// ListCreditNoteLineItems
-	lineItems, err := svc.ListCreditNoteLineItems(ctx, cn.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (ListCreditNoteLineItems): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("credit note line items count: %d", len(lineItems.Items))
-		if len(lineItems.Items) > 0 {
-			// GetCreditNoteLineItem
-			li, err := svc.GetCreditNoteLineItem(ctx, cn.ID, lineItems.Items[0].ID)
-			if err != nil {
-				t.Logf("🔒 endpoint not available (GetCreditNoteLineItem): %v", err)
-				require.Error(t, err)
-			} else {
-				assert.Equal(t, lineItems.Items[0].ID, li.ID, "credit note line item id mismatch")
-			}
+	_, err = svc.GetInvoiceLineItemGroup(ctx, invalidExtrasID, invalidExtrasID)
+	reject(err, "get invoice line item group")
 
-			// UpdateCreditNoteLineItems
-			cnUpdated, err := svc.UpdateCreditNoteLineItems(ctx, cn.ID, &billing.UpdateCreditNoteLineItemsRequest{
-				RequestID: "cn-upd-li-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-				LineItems: []billing.UpdateCreditNoteLineItemInput{
-					{
-						ID:          lineItems.Items[0].ID,
-						Description: "Updated description",
-					},
-				},
-			})
-			if err != nil {
-				t.Logf("🔒 endpoint not available (UpdateCreditNoteLineItems): %v", err)
-				require.Error(t, err)
-			} else {
-				t.Logf("updated line items in credit note: %s", cnUpdated.ID)
-			}
-
-			// DeleteCreditNoteLineItems
-			cnDeletedLI, err := svc.DeleteCreditNoteLineItems(ctx, cn.ID, &billing.DeleteCreditNoteLineItemsRequest{
-				LineItemIDs: []string{lineItems.Items[0].ID},
-			})
-			if err != nil {
-				t.Logf("🔒 endpoint not available (DeleteCreditNoteLineItems): %v", err)
-				require.Error(t, err)
-			} else {
-				t.Logf("deleted line items from credit note: %s", cnDeletedLI.ID)
-			}
-		}
-	}
-
-	// FinalizeCreditNote
-	finalized, err := svc.FinalizeCreditNote(ctx, cn.ID, &billing.FinalizeCreditNoteRequest{
-		RequestID: "cn-finalize-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (FinalizeCreditNote): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("finalized credit note status: %s", finalized.Status)
-	}
-
-	// VoidCreditNote
-	voided, err := svc.VoidCreditNote(ctx, cn.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (VoidCreditNote): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("voided credit note status: %s", voided.Status)
-	}
-
-	// Create a new credit note for delete test
-	cn2, err := svc.CreateCreditNote(ctx, &billing.CreateCreditNoteRequest{
-		RequestID: "cn-del-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		InvoiceID: inv.ID,
-		Type:      billing.CreditNoteTypeBeforePayment,
-		Reason:    billing.CreditNoteReasonOther,
-	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (CreateCreditNote): %v", err)
-		require.Error(t, err)
-		return
-	}
-
-	// DeleteCreditNote
-	deleted, err := svc.DeleteCreditNote(ctx, cn2.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (DeleteCreditNote): %v", err)
-		require.Error(t, err)
-	} else {
-		assert.True(t, deleted.Deleted, "credit note should be deleted")
-		t.Logf("deleted credit note: %s", deleted.ID)
-	}
-}
-
-func TestMeterOperations(t *testing.T) {
-	ctx := context.Background()
-	svc := testClient.Billing()
-
-	meter, err := svc.CreateMeter(ctx, &billing.CreateMeterRequest{
-		RequestID:         "meter-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		Name:              "Test Meter Ops",
-		EventName:         "api_request_ops",
-		AggregationMethod: billing.MeterAggregationMethodCount,
-	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (CreateMeter): %v", err)
-		require.Error(t, err)
-		return
-	}
-	require.NotEmpty(t, meter.ID, "meter id should not be empty")
-
-	// ArchiveMeter
-	archived, err := svc.ArchiveMeter(ctx, meter.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (ArchiveMeter): %v", err)
-		require.Error(t, err)
-	} else {
-		assert.True(t, archived.Archived, "meter should be archived")
-		t.Logf("archived meter: %s", archived.ID)
-	}
-
-	// RestoreMeter
-	restored, err := svc.RestoreMeter(ctx, meter.ID)
-	if err != nil {
-		t.Logf("🔒 endpoint not available (RestoreMeter): %v", err)
-		require.Error(t, err)
-	} else {
-		assert.False(t, restored.Archived, "meter should not be archived")
-		t.Logf("restored meter: %s", restored.ID)
-	}
-
-	// GetMeterSummaries
-	summaries, err := svc.GetMeterSummaries(ctx, meter.ID, &billing.MeterSummariesRequest{
-		BillingCustomerID: "cus_test",
-		FromHappenedAt:    "2024-01-01T00:00:00Z",
-		ToHappenedAt:      "2024-12-31T23:59:59Z",
-	})
-	if err != nil {
-		t.Logf("🔒 endpoint not available (GetMeterSummaries): %v", err)
-		require.Error(t, err)
-	} else {
-		t.Logf("meter summaries count: %d", len(summaries.Items))
-	}
-}
-
-func TestCheckoutOperations(t *testing.T) {
-	ctx := context.Background()
-	svc := testClient.Billing()
-
-	cus, err := svc.CreateBillingCustomer(ctx, &billing.CreateBillingCustomerRequest{
-		RequestID: "bcus-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		Email:     "chk-ops-test@example.com",
-		Name:      "Checkout Operations Test Customer",
-	})
-	require.NoError(t, err, "create billing customer for checkout operations failed")
-
-	chk, err := svc.CreateCheckout(ctx, &billing.CreateCheckoutRequest{
-		RequestID:         "chk-req-" + fmt.Sprintf("%d", time.Now().UnixNano()),
-		Mode:              billing.CheckoutModeSetup,
-		SuccessURL:        "https://example.com/success",
-		BillingCustomerID: cus.ID,
-		Currency:          sdk.CurrencyUSD,
-	})
-	require.NoError(t, err, "create checkout for operations failed")
-	require.NotEmpty(t, chk.ID, "checkout id should not be empty")
-
-	// UpdateCheckout
-	updated, err := svc.UpdateCheckout(ctx, chk.ID, &billing.UpdateCheckoutRequest{
-		Metadata: map[string]any{"key": "value"},
-	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "update checkout failed: %v", err)
-		t.Logf("update checkout skipped: %v", err)
-	} else {
-		t.Logf("updated checkout: %s", updated.ID)
-	}
-
-	// CancelCheckout
-	cancelled, err := svc.CancelCheckout(ctx, chk.ID)
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "cancel checkout failed: %v", err)
-		t.Logf("cancel checkout skipped: %v", err)
-	} else {
-		t.Logf("cancelled checkout status: %s", cancelled.Status)
-	}
+	_, err = svc.PayInvoice(ctx, invalidExtrasID, &billing.PayInvoiceRequest{PaymentSourceID: invalidExtrasID})
+	reject(err, "pay invoice")
 }

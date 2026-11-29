@@ -65,6 +65,20 @@ type PaymentMethod struct {
 	// CustomerID is the customer unique identifier. Optional.
 	// CustomerID 客户唯一标识符。可选。
 	CustomerID string `json:"customer_id,omitempty"`
+	// ACHDirectDebit 美国 ACH 直接借记详情。可选。
+	ACHDirectDebit map[string]any `json:"ach_direct_debit,omitempty"`
+	// BACSDirectDebit 英国 BACS 直接借记详情。可选。
+	BACSDirectDebit map[string]any `json:"bacs_direct_debit,omitempty"`
+	// BECSDirectDebit 澳大利亚 BECS 直接借记详情。可选。
+	BECSDirectDebit map[string]any `json:"becs_direct_debit,omitempty"`
+	// EFTDirectDebit 加拿大 EFT 直接借记详情。可选。
+	EFTDirectDebit map[string]any `json:"eft_direct_debit,omitempty"`
+	// SEPADirectDebit 欧洲 SEPA 直接借记详情。可选。
+	SEPADirectDebit map[string]any `json:"sepa_direct_debit,omitempty"`
+	// Metadata 元数据。可选。
+	Metadata map[string]any `json:"metadata,omitempty"`
+	// RequestID 请求标识符。可选。
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // CardDetails represents card details.
@@ -103,6 +117,27 @@ type CardDetails struct {
 	// NumberType is the card number type. Optional.
 	// NumberType 卡号类型。可选。
 	NumberType string `json:"number_type,omitempty"`
+	// Last4 is the last four digits of the card number. Optional.
+	// Last4 卡号后四位（last4 别名）。可选。
+	Last4 string `json:"last4,omitempty"`
+	// CardType is the card type. Optional.
+	// CardType 卡类型。可选。
+	CardType string `json:"card_type,omitempty"`
+	// IssuerCountryCode is the issuer country code. Optional.
+	// IssuerCountryCode 发卡国家代码。可选。
+	IssuerCountryCode string `json:"issuer_country_code,omitempty"`
+	// LifecycleID is the card lifecycle identifier. Optional.
+	// LifecycleID 卡生命周期标识符。可选。
+	LifecycleID string `json:"lifecycle_id,omitempty"`
+	// Billing is the card billing information. Optional.
+	// Billing 卡账单信息。可选。
+	Billing map[string]any `json:"billing,omitempty"`
+	// KoreanCard is the Korean card information. Optional.
+	// KoreanCard 韩国卡信息。可选。
+	KoreanCard map[string]any `json:"korean_card,omitempty"`
+	// AdditionalInfo is additional card information. Optional.
+	// AdditionalInfo 附加卡信息。可选。
+	AdditionalInfo map[string]any `json:"additional_info,omitempty"`
 }
 
 // PaymentMethodInput represents payment method details for Create/Confirm PaymentIntent requests.
@@ -132,6 +167,79 @@ type PaymentMethodInput struct {
 	// Visa is the Visa payment method details. Optional.
 	// Visa Visa 支付方式详情。可选。
 	Visa *VisaPaymentMethod `json:"visa,omitempty"`
+	// ID 已保存支付方式的唯一标识符（与 type 一起使用）。可选。
+	ID string `json:"id,omitempty"`
+	// CardPresent 刷卡付（POS）支付方式详情。可选。
+	CardPresent map[string]any `json:"card_present,omitempty"`
+	// BankTransfer 银行转账支付方式详情。可选。
+	BankTransfer map[string]any `json:"bank_transfer,omitempty"`
+	// PayNow PayNow 支付方式详情。可选。
+	PayNow map[string]any `json:"pay_now,omitempty"`
+
+	// 以下支付方式按官方文档 2026-08-21 版逐一对齐（applepay/googlepay 依项目约定不建模）。
+	// 尚未强类型化的方式统一用 map 承载，待真实调用需求出现后再细化（见文件底清单）。
+	ACHDirectDebit  map[string]any `json:"ach_direct_debit,omitempty"`
+	Afterpay        map[string]any `json:"afterpay,omitempty"`
+	Alfamart        map[string]any `json:"alfamart,omitempty"`
+	Atome           map[string]any `json:"atome,omitempty"`
+	BACSDirectDebit map[string]any `json:"bacs_direct_debit,omitempty"`
+	Bancontact      map[string]any `json:"bancontact,omitempty"`
+	BECSDirectDebit map[string]any `json:"becs_direct_debit,omitempty"`
+	Bitpay          map[string]any `json:"bitpay,omitempty"`
+	Blik            map[string]any `json:"blik,omitempty"`
+	Boost           map[string]any `json:"boost,omitempty"`
+	CashAppPay      map[string]any `json:"cash_app_pay,omitempty"`
+	Dana            map[string]any `json:"dana,omitempty"`
+	DokuEwallet     map[string]any `json:"doku_ewallet,omitempty"`
+	Dragonpay       map[string]any `json:"dragonpay,omitempty"`
+	DuitNow         map[string]any `json:"duit_now,omitempty"`
+	EFTDirectDebit  map[string]any `json:"eft_direct_debit,omitempty"`
+	EPS             map[string]any `json:"eps,omitempty"`
+	Esun            map[string]any `json:"esun,omitempty"`
+	FamilyMart      map[string]any `json:"family_mart,omitempty"`
+	FPS             map[string]any `json:"fps,omitempty"`
+	FPX             map[string]any `json:"fpx,omitempty"`
+	GCash           map[string]any `json:"gcash,omitempty"`
+	GoPay           map[string]any `json:"go_pay,omitempty"`
+	GrabPay         map[string]any `json:"grabpay,omitempty"`
+	HiLife          map[string]any `json:"hi_life,omitempty"`
+	IDEAL           map[string]any `json:"ideal,omitempty"`
+	Indomaret       map[string]any `json:"indomaret,omitempty"`
+	JeniusPay       map[string]any `json:"jenius_pay,omitempty"`
+	Klarna          map[string]any `json:"klarna,omitempty"`
+	Konbini         map[string]any `json:"konbini,omitempty"`
+	LinkAja         map[string]any `json:"linkaja,omitempty"`
+	Maxima          map[string]any `json:"maxima,omitempty"`
+	Multibanco      map[string]any `json:"multibanco,omitempty"`
+	Mybank          map[string]any `json:"mybank,omitempty"`
+	Narvesen        map[string]any `json:"narvesen,omitempty"`
+	Octopus         map[string]any `json:"octopus,omitempty"`
+	OnlineBanking   map[string]any `json:"online_banking,omitempty"`
+	OVO             map[string]any `json:"ovo,omitempty"`
+	P24             map[string]any `json:"p24,omitempty"`
+	PayByBankApp    map[string]any `json:"paybybankapp,omitempty"`
+	PayEasy         map[string]any `json:"payeasy,omitempty"`
+	PayPal          map[string]any `json:"paypal,omitempty"`
+	PayPost         map[string]any `json:"paypost,omitempty"`
+	Paysafecard     map[string]any `json:"paysafecard,omitempty"`
+	Paysafecash     map[string]any `json:"paysafecash,omitempty"`
+	Paysera         map[string]any `json:"paysera,omitempty"`
+	PayTo           map[string]any `json:"payto,omitempty"`
+	PayU            map[string]any `json:"payu,omitempty"`
+	PerlasTerminals map[string]any `json:"perlas_terminals,omitempty"`
+	PromptPay       map[string]any `json:"prompt_pay,omitempty"`
+	RabbitLinePay   map[string]any `json:"rabbit_line_pay,omitempty"`
+	Satispay        map[string]any `json:"satispay,omitempty"`
+	SEPADirectDebit map[string]any `json:"sepa_direct_debit,omitempty"`
+	SevenEleven     map[string]any `json:"seven_eleven,omitempty"`
+	ShopeePay       map[string]any `json:"shopee_pay,omitempty"`
+	Skrill          map[string]any `json:"skrill,omitempty"`
+	Tabby           map[string]any `json:"tabby,omitempty"`
+	TNG             map[string]any `json:"tng,omitempty"`
+	TrueMoney       map[string]any `json:"truemoney,omitempty"`
+	Trustly         map[string]any `json:"trustly,omitempty"`
+	Verkkopankki    map[string]any `json:"verkkopankki,omitempty"`
+	Zip             map[string]any `json:"zip,omitempty"`
 }
 
 // CardPaymentMethod represents card payment method details.
@@ -150,6 +258,20 @@ type CardPaymentMethod struct {
 	// Name is the cardholder name. Optional.
 	// Name 持卡人姓名。可选。
 	Name string `json:"name,omitempty"`
+	// NumberType 卡号类型。可选。
+	NumberType string `json:"number_type,omitempty"`
+	// Cryptogram 卡支付密码（网络令牌化交易）。可选。
+	Cryptogram string `json:"cryptogram,omitempty"`
+	// AgenticToken 智能体支付令牌。可选。
+	AgenticToken string `json:"agentic_token,omitempty"`
+	// Billing 卡账单信息。可选。
+	Billing map[string]any `json:"billing,omitempty"`
+	// KoreanCard 韩国卡信息。可选。
+	KoreanCard map[string]any `json:"korean_card,omitempty"`
+	// ExternalThreeDS 外部 3DS 认证信息。可选。
+	ExternalThreeDS map[string]any `json:"external_three_ds,omitempty"`
+	// AdditionalInfo 附加卡信息。可选。
+	AdditionalInfo map[string]any `json:"additional_info,omitempty"`
 }
 
 // WechatPayPaymentMethod represents WeChat Pay payment method details.
@@ -174,6 +296,8 @@ type AlipayPaymentMethod struct {
 	// OSType is the operating system type. Optional.
 	// OSType 操作系统类型。可选。
 	OSType string `json:"os_type,omitempty"`
+	// Channel 支付渠道。可选。
+	Channel string `json:"channel,omitempty"`
 }
 
 // AirwallexPayPaymentMethod represents Airwallex Pay payment method details.
@@ -190,6 +314,8 @@ type KakaoPayPaymentMethod struct {
 	// Flow is the payment flow type. Optional.
 	// Flow 支付流程类型。可选。
 	Flow string `json:"flow,omitempty"`
+	// OSType 操作系统类型。可选。
+	OSType string `json:"os_type,omitempty"`
 }
 
 // VisaPaymentMethod represents Visa payment method details.
@@ -295,15 +421,28 @@ type DisablePaymentMethodRequest struct {
 	RequestID string `json:"request_id"`
 }
 
+// UpdateCardPaymentMethod represents the required card container when updating a card payment method.
+// UpdateCardPaymentMethod 更新卡支付方式时的必填卡信息容器。
+type UpdateCardPaymentMethod struct {
+	// Billing 账单信息。可选。
+	// Billing 账单信息。可选。
+	Billing *BillingInfo `json:"billing,omitempty"`
+	// ExpiryMonth 卡过期月份（两位数）。可选。
+	// ExpiryMonth 卡过期月份（两位数）。可选。
+	ExpiryMonth string `json:"expiry_month,omitempty"`
+	// ExpiryYear 卡过期年份（四位数）。可选。
+	// ExpiryYear 卡过期年份（四位数）。可选。
+	ExpiryYear string `json:"expiry_year,omitempty"`
+}
+
 // UpdatePaymentMethodRequest is the request to update a payment method.
 // UpdatePaymentMethodRequest 更新支付方式请求。
 type UpdatePaymentMethodRequest struct {
 	// RequestID 请求唯一标识符。必填。
 	RequestID string `json:"request_id"`
-	// Metadata 附加元数据。可选。
-	Metadata map[string]any `json:"metadata,omitempty"`
-	// Billing 账单信息。可选。
-	Billing *BillingInfo `json:"billing,omitempty"`
+	// Card 卡信息容器。必填（即使不修改卡字段也要提供空对象）。
+	// Card 卡信息容器。必填。
+	Card *UpdateCardPaymentMethod `json:"card"`
 }
 
 // CreatePaymentMethod creates a payment method.

@@ -131,15 +131,38 @@ type DisputeUpdateHistoryEntry struct {
 	UpdatedBy string `json:"updated_by,omitempty"`
 }
 
+// DisputeAdditionalInfo represents additional information for a dispute.
+// DisputeAdditionalInfo 争议补充信息（各日期字段按争议原因强烈建议填写）。
+type DisputeAdditionalInfo struct {
+	// ActualDeliveryDate is the date the cardholder actually received the goods or service. Optional.
+	// ActualDeliveryDate 持卡人实际收到商品/服务的日期。可选。
+	ActualDeliveryDate string `json:"actual_delivery_date,omitempty"`
+	// AttemptedReturnDate is the date the cardholder attempted to return the goods or service. Optional.
+	// AttemptedReturnDate 持卡人尝试退回商品/服务的日期。可选。
+	AttemptedReturnDate string `json:"attempted_return_date,omitempty"`
+	// CardChargePermissionWithdrawnDate is the date the cardholder withdrew permission for the card charge. Optional.
+	// CardChargePermissionWithdrawnDate 持卡人撤销扣款授权（如取消订阅/定期付款）的日期。可选。
+	CardChargePermissionWithdrawnDate string `json:"card_charge_permission_withdrawn_date,omitempty"`
+	// ExpectedDeliveryDate is the date the cardholder expected to receive the goods or service. Optional.
+	// ExpectedDeliveryDate 持卡人预期收到商品/服务的日期。可选。
+	ExpectedDeliveryDate string `json:"expected_delivery_date,omitempty"`
+	// OrderCancellationDate is the date the goods, service, or reservation was cancelled. Optional.
+	// OrderCancellationDate 商品/服务/预订被取消的日期。可选。
+	OrderCancellationDate string `json:"order_cancellation_date,omitempty"`
+	// ReturnedDate is the date the cardholder returned the goods or service. Optional.
+	// ReturnedDate 持卡人退回商品/服务的日期。可选。
+	ReturnedDate string `json:"returned_date,omitempty"`
+}
+
 // TransactionDispute represents transaction dispute information.
 // TransactionDispute 表示交易争议信息。
 type TransactionDispute struct {
 	// ID is the unique identifier. Optional.
 	// ID 唯一标识符。可选。
 	ID string `json:"id,omitempty"`
-	// TransactionID is the unique transaction identifier. Optional.
-	// TransactionID 交易唯一标识符。可选。
-	TransactionID string `json:"transaction_id,omitempty"`
+	// CardTransactionEventID is the unique identifier of the disputed card transaction event. Optional.
+	// CardTransactionEventID 被争议的卡片交易事件编号（2026-08-21 版起替代 transaction_id）。可选。
+	CardTransactionEventID string `json:"card_transaction_event_id,omitempty"`
 	// Status is the status. Optional.
 	// Status 状态。可选。
 	Status DisputeStatus `json:"status,omitempty"`
@@ -164,6 +187,9 @@ type TransactionDispute struct {
 	// UpdateHistory is the update history. Optional.
 	// UpdateHistory 更新历史。可选。
 	UpdateHistory []DisputeUpdateHistoryEntry `json:"update_history,omitempty"`
+	// AdditionalInfo contains additional dispute information. Optional.
+	// AdditionalInfo 争议补充信息（2026-08-21 版新增）。可选。
+	AdditionalInfo *DisputeAdditionalInfo `json:"additional_info,omitempty"`
 	// UpdatedAt is the update time. Optional.
 	// UpdatedAt 更新时间。可选。
 	UpdatedAt string `json:"updated_at,omitempty"`
@@ -178,9 +204,9 @@ type CreateTransactionDisputeRequest struct {
 	// RequestID is the unique request identifier. Required.
 	// RequestID 请求唯一标识符。必填。
 	RequestID string `json:"request_id"`
-	// TransactionID is the unique transaction identifier. Required.
-	// TransactionID 交易唯一标识符。必填。
-	TransactionID string `json:"transaction_id"`
+	// CardTransactionEventID is the unique identifier of the disputed card transaction event. Required.
+	// CardTransactionEventID 被争议的卡片交易事件编号（2026-08-21 版起替代 transaction_id 且必填）。必填。
+	CardTransactionEventID string `json:"card_transaction_event_id"`
 	// Amount is the amount. Required.
 	// Amount 金额。必填。
 	Amount float64 `json:"amount"`
@@ -196,6 +222,9 @@ type CreateTransactionDisputeRequest struct {
 	// Reference is the reference number. Optional.
 	// Reference 引用编号。可选。
 	Reference string `json:"reference,omitempty"`
+	// AdditionalInfo is the additional dispute information. Optional.
+	// AdditionalInfo 争议补充信息。可选。
+	AdditionalInfo *DisputeAdditionalInfo `json:"additional_info,omitempty"`
 }
 
 // UpdateTransactionDisputeRequest represents the request to update a transaction dispute.
@@ -216,6 +245,9 @@ type UpdateTransactionDisputeRequest struct {
 	// Reason is the dispute reason. Optional.
 	// Reason 争议原因。可选。
 	Reason DisputeReason `json:"reason,omitempty"`
+	// AdditionalInfo is the additional dispute information. Optional.
+	// AdditionalInfo 争议补充信息。可选。
+	AdditionalInfo *DisputeAdditionalInfo `json:"additional_info,omitempty"`
 }
 
 // CreateTransactionDispute creates a transaction dispute.

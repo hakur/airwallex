@@ -42,6 +42,26 @@ type RFIQuestion struct {
 		// Type 回答类型。必填。
 		Type RFIQuestionAnswerType `json:"type"`
 	} `json:"answer"`
+	// Title is the localized question title (keyed by language code en/zh/fr/vi). Optional.
+	// Title 本地化问题标题（按语言代码 en/zh/fr/vi 为键；提供时 en 必填）。可选。
+	Title map[string]string `json:"title,omitempty"`
+	// ID is the question unique identifier. Optional.
+	// ID 问题唯一标识符。可选。
+	ID string `json:"id,omitempty"`
+	// Description is the localized question description (keyed by language code en/zh/fr/vi). Optional.
+	// Description 本地化问题描述（按语言代码 en/zh/fr/vi 为键；提供时 en 必填）。可选。
+	Description map[string]string `json:"description,omitempty"`
+	// Sources is the list of question data sources. Optional.
+	// Sources 问题数据来源列表。可选。
+	Sources []RFIQuestionSource `json:"sources,omitempty"`
+}
+
+// RFIQuestionSource 表示 RFI 问题的数据来源（如持卡人）。
+type RFIQuestionSource struct {
+	// ID 来源唯一标识符。必填。
+	ID string `json:"id"`
+	// Type 来源类型（随 RFI 类型取值不同）。必填。
+	Type string `json:"type"`
 }
 
 // SimulateRFICreateRequest represents a request to create an RFI.
@@ -58,7 +78,9 @@ type SimulateRFICreateRequest struct {
 // SimulateRFIFollowUpRequest represents a request to follow up on an RFI.
 // SimulateRFIFollowUpRequest 跟进 RFI 请求。
 type SimulateRFIFollowUpRequest struct {
-	// 空请求体
+	// Questions 追加问题列表。可选。
+	// Questions 追加问题列表。可选。
+	Questions []RFIQuestion `json:"questions,omitempty"`
 }
 
 // SimulateRFICreate creates an RFI simulation.

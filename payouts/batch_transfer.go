@@ -58,6 +58,8 @@ type BatchTransferFunding struct {
 	DepositType string `json:"deposit_type,omitempty"`
 	// FailureReason 失败原因（仅在错误状态时非空）。
 	FailureReason string `json:"failure_reason,omitempty"`
+	// FailureDetails 失败详情（对象，与 failure_reason 并存）。
+	FailureDetails *FundingFailureDetails `json:"failure_details,omitempty"`
 	// FundingSourceID 资金来源ID（使用钱包时为null）。
 	FundingSourceID string `json:"funding_source_id,omitempty"`
 	// Reference 用户指定的参考号。

@@ -25,6 +25,8 @@ type Product struct {
 	Unit string `json:"unit"`
 	// UpdatedAt 更新时间。必填。
 	UpdatedAt string `json:"updated_at"`
+	// TaxCode 税务类目代码。可选。
+	TaxCode string `json:"tax_code,omitempty"`
 }
 
 // CreateProductRequest represents a request to create a product.
@@ -43,6 +45,8 @@ type CreateProductRequest struct {
 	Name string `json:"name"`
 	// Unit 单位。可选。
 	Unit string `json:"unit,omitempty"`
+	// TaxCode 税务类目代码。可选。
+	TaxCode string `json:"tax_code,omitempty"`
 }
 
 // UpdateProductRequest represents a request to update a product.
@@ -58,11 +62,17 @@ type UpdateProductRequest struct {
 	Name string `json:"name,omitempty"`
 	// Unit 单位。可选。
 	Unit string `json:"unit,omitempty"`
+	// RequestID 请求唯一标识符。可选。
+	RequestID string `json:"request_id,omitempty"`
+	// TaxCode 税务类目代码。可选。
+	TaxCode string `json:"tax_code,omitempty"`
 }
 
 // ListProductsRequest represents a request to list products.
 // ListProductsRequest 获取产品列表请求。
 type ListProductsRequest struct {
+	// Active 是否活跃过滤。可选。
+	Active bool `json:"active,omitempty"`
 	// Page 分页游标。可选。
 	Page string `json:"page,omitempty"`
 	// PageSize 每页数量。可选。
@@ -74,7 +84,7 @@ type ListProductsRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/products/create.md
 func (s *Service) CreateProduct(ctx context.Context, req *CreateProductRequest, opts ...sdk.RequestOption) (*Product, error) {
 	var resp Product
-	err := s.doer.Do(ctx, "POST", "/api/v1/products/create", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/products/create", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -83,7 +93,7 @@ func (s *Service) CreateProduct(ctx context.Context, req *CreateProductRequest, 
 // 官方文档: https://www.airwallex.com/docs/api/billing/products/retrieve.md
 func (s *Service) GetProduct(ctx context.Context, id string, opts ...sdk.RequestOption) (*Product, error) {
 	var resp Product
-	err := s.doer.Do(ctx, "GET", "/api/v1/products/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/products/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -92,7 +102,7 @@ func (s *Service) GetProduct(ctx context.Context, id string, opts ...sdk.Request
 // 官方文档: https://www.airwallex.com/docs/api/billing/products/update.md
 func (s *Service) UpdateProduct(ctx context.Context, id string, req *UpdateProductRequest, opts ...sdk.RequestOption) (*Product, error) {
 	var resp Product
-	err := s.doer.Do(ctx, "POST", "/api/v1/products/"+id+"/update", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/products/"+id+"/update", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -101,6 +111,6 @@ func (s *Service) UpdateProduct(ctx context.Context, id string, req *UpdateProdu
 // 官方文档: https://www.airwallex.com/docs/api/billing/products/list.md
 func (s *Service) ListProducts(ctx context.Context, req *ListProductsRequest, opts ...sdk.RequestOption) (*ListResult[Product], error) {
 	var resp ListResult[Product]
-	err := s.doer.Do(ctx, "GET", "/api/v1/products", req, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/products", req, &resp, opts...)
 	return &resp, err
 }

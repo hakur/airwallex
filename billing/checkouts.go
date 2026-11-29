@@ -16,16 +16,24 @@ type CheckoutLineItemPrice struct {
 	FlatAmount float64 `json:"flat_amount,omitempty"`
 	// PricingModel 定价模型。可选。
 	PricingModel string `json:"pricing_model,omitempty"`
+	// Product 内嵌产品定义（与 ProductID 二选一）。可选。
+	Product *Product `json:"product,omitempty"`
 	// ProductID 产品唯一标识符。可选。
 	ProductID string `json:"product_id,omitempty"`
+	// Metadata 元数据。可选。
+	Metadata map[string]string `json:"metadata,omitempty"`
+	// TaxIncluded 价格是否含税。可选。
+	TaxIncluded bool `json:"tax_included,omitempty"`
 	// UnitAmount 单价。可选。
 	UnitAmount float64 `json:"unit_amount,omitempty"`
 }
 
 // CheckoutLineItemDiscount 结账行项目折扣。
 type CheckoutLineItemDiscount struct {
-	// CouponID 优惠券唯一标识符。可选。
+	// CouponID 优惠券唯一标识符（旧扁平字段）。可选。
 	CouponID string `json:"coupon_id,omitempty"`
+	// Coupon 优惠券对象（官方结构 coupon.id）。可选。
+	Coupon *CheckoutDiscountCoupon `json:"coupon,omitempty"`
 	// Type 类型。可选。
 	Type string `json:"type,omitempty"`
 }
@@ -36,8 +44,14 @@ type CheckoutLineItem struct {
 	Price *CheckoutLineItemPrice `json:"price,omitempty"`
 	// PriceID 价格唯一标识符。必填。
 	PriceID string `json:"price_id"`
+	// RateCardID 价目表唯一标识符（与 price_id 互斥）。可选。
+	RateCardID string `json:"rate_card_id,omitempty"`
+	// RateCardVersion 锁定的价目表版本号。可选。
+	RateCardVersion int32 `json:"rate_card_version,omitempty"`
 	// Quantity 数量。必填。
 	Quantity int32 `json:"quantity"`
+	// TaxPercent 有效税率百分比。可选。
+	TaxPercent float64 `json:"tax_percent,omitempty"`
 	// Discounts 折扣列表。可选。
 	Discounts []CheckoutLineItemDiscount `json:"discounts,omitempty"`
 }
@@ -52,10 +66,12 @@ type CheckoutCustomerData struct {
 	Type string `json:"type,omitempty"`
 }
 
-// CheckoutCustomerDataCollection 客户数据收集配置。
+// CheckoutCustomerDataCollection 客户数据收集配置（2026-05-29 版起：删除总开关 enabled，改用 tax_id 与 billing_address 两个采集方式字段）。
 type CheckoutCustomerDataCollection struct {
-	// Enabled 是否启用。可选。
-	Enabled bool `json:"enabled,omitempty"`
+	// TaxID 税号采集方式。可选。
+	TaxID CheckoutTaxIDCollectionMode `json:"tax_id,omitempty"`
+	// BillingAddress 账单地址采集方式。可选。
+	BillingAddress CheckoutBillingAddressMode `json:"billing_address,omitempty"`
 }
 
 // CheckoutDiscountCoupon 折扣优惠券。
@@ -181,6 +197,22 @@ type Checkout struct {
 	CancelledAt string `json:"cancelled_at,omitempty"`
 	// CompletedAt 完成时间。可选。
 	CompletedAt string `json:"completed_at,omitempty"`
+	// AutomaticTaxStatus 自动税务状态。必填。
+	AutomaticTaxStatus AutomaticTaxStatus `json:"automatic_tax_status"`
+	// EnableAutomaticTax 是否启用自动税务。必填。
+	EnableAutomaticTax bool `json:"enable_automatic_tax"`
+	// UIMode UI 模式（HOSTED/EMBEDDED/ELEMENTS）。必填。
+	UIMode UIMode `json:"ui_mode"`
+	// BillingCustomer 账单客户快照。可选。
+	BillingCustomer *BillingCustomerSnapshot `json:"billing_customer,omitempty"`
+	// ClientSecret 客户端密钥（EMBEDDED/ELEMENTS 模式返回）。可选。
+	ClientSecret string `json:"client_secret,omitempty"`
+	// HostedCompletionPage 托管完成页配置。可选。
+	HostedCompletionPage *HostedCompletionPage `json:"hosted_completion_page,omitempty"`
+	// ReturnURL 认证/取消后跳转地址。可选。
+	ReturnURL string `json:"return_url,omitempty"`
+	// UIOptions 托管页 UI 配置。可选。
+	UIOptions *UIOptions `json:"ui_options,omitempty"`
 }
 
 // CreateCheckoutRequest 创建结账请求。
@@ -219,6 +251,18 @@ type CreateCheckoutRequest struct {
 	SubscriptionData *CheckoutSubscriptionData `json:"subscription_data,omitempty"`
 	// Metadata 元数据。可选。
 	Metadata map[string]any `json:"metadata,omitempty"`
+	// EnableAutomaticTax 是否启用自动税务。可选。
+	EnableAutomaticTax bool `json:"enable_automatic_tax,omitempty"`
+	// HostedCompletionPage 托管完成页配置。可选。
+	HostedCompletionPage *HostedCompletionPage `json:"hosted_completion_page,omitempty"`
+	// Locale 界面语言（AUTO/EN/ZH）。可选。
+	Locale string `json:"locale,omitempty"`
+	// ReturnURL 认证/取消后跳转地址。可选。
+	ReturnURL string `json:"return_url,omitempty"`
+	// UIMode UI 模式（HOSTED/EMBEDDED/ELEMENTS）。可选。
+	UIMode UIMode `json:"ui_mode,omitempty"`
+	// UIOptions 托管页 UI 配置。可选。
+	UIOptions *UIOptions `json:"ui_options,omitempty"`
 }
 
 // UpdateCheckoutRequest 更新结账请求。
@@ -229,6 +273,14 @@ type UpdateCheckoutRequest struct {
 
 // ListCheckoutsRequest 列出结账请求。
 type ListCheckoutsRequest struct {
+	// SubscriptionID 订阅唯一标识符过滤。可选。
+	SubscriptionID string `json:"subscription_id,omitempty"`
+	// FromCreatedAt 创建时间起始。可选。
+	FromCreatedAt string `json:"from_created_at,omitempty"`
+	// ToCreatedAt 创建时间截止。可选。
+	ToCreatedAt string `json:"to_created_at,omitempty"`
+	// Status 结账状态过滤。可选。
+	Status CheckoutStatus `json:"status,omitempty"`
 	// Page 分页游标。可选。
 	Page string `json:"page,omitempty"`
 	// PageSize 每页数量。可选。
@@ -240,7 +292,7 @@ type ListCheckoutsRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_checkouts/create.md
 func (s *Service) CreateCheckout(ctx context.Context, req *CreateCheckoutRequest, opts ...sdk.RequestOption) (*Checkout, error) {
 	var resp Checkout
-	err := s.doer.Do(ctx, "POST", "/api/v1/billing_checkouts/create", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/billing_checkouts/create", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -249,7 +301,7 @@ func (s *Service) CreateCheckout(ctx context.Context, req *CreateCheckoutRequest
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_checkouts/retrieve.md
 func (s *Service) GetCheckout(ctx context.Context, id string, opts ...sdk.RequestOption) (*Checkout, error) {
 	var resp Checkout
-	err := s.doer.Do(ctx, "GET", "/api/v1/billing_checkouts/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/billing_checkouts/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -258,7 +310,7 @@ func (s *Service) GetCheckout(ctx context.Context, id string, opts ...sdk.Reques
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_checkouts/update.md
 func (s *Service) UpdateCheckout(ctx context.Context, id string, req *UpdateCheckoutRequest, opts ...sdk.RequestOption) (*Checkout, error) {
 	var resp Checkout
-	err := s.doer.Do(ctx, "POST", "/api/v1/billing_checkouts/"+id+"/update", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/billing_checkouts/"+id+"/update", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -267,7 +319,7 @@ func (s *Service) UpdateCheckout(ctx context.Context, id string, req *UpdateChec
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_checkouts/cancel.md
 func (s *Service) CancelCheckout(ctx context.Context, id string, opts ...sdk.RequestOption) (*Checkout, error) {
 	var resp Checkout
-	err := s.doer.Do(ctx, "POST", "/api/v1/billing_checkouts/"+id+"/cancel", nil, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/billing_checkouts/"+id+"/cancel", nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -276,6 +328,6 @@ func (s *Service) CancelCheckout(ctx context.Context, id string, opts ...sdk.Req
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_checkouts/list.md
 func (s *Service) ListCheckouts(ctx context.Context, req *ListCheckoutsRequest, opts ...sdk.RequestOption) (*ListResult[Checkout], error) {
 	var resp ListResult[Checkout]
-	err := s.doer.Do(ctx, "GET", "/api/v1/billing_checkouts", req, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/billing_checkouts", req, &resp, opts...)
 	return &resp, err
 }

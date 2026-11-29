@@ -26,6 +26,9 @@ type BillingTransaction struct {
 	// CreatedAt is the transaction creation time. Required.
 	// CreatedAt 交易创建时间。必填。
 	CreatedAt string `json:"created_at"`
+	// CreditNoteID is the unique identifier of the associated credit note. Optional.
+	// CreditNoteID 关联贷项通知单唯一标识符。可选。
+	CreditNoteID string `json:"credit_note_id,omitempty"`
 	// Currency is the transaction currency code (3-letter ISO-4217 format). Required.
 	// Currency 交易货币代码（3位ISO-4217格式）。必填。
 	Currency string `json:"currency"`
@@ -86,7 +89,7 @@ type ListBillingTransactionsRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_transactions/retrieve.md
 func (s *Service) GetBillingTransaction(ctx context.Context, id string, opts ...sdk.RequestOption) (*BillingTransaction, error) {
 	var resp BillingTransaction
-	err := s.doer.Do(ctx, "GET", "/api/v1/billing_transactions/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/billing_transactions/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -95,7 +98,7 @@ func (s *Service) GetBillingTransaction(ctx context.Context, id string, opts ...
 // 官方文档: https://www.airwallex.com/docs/api/billing/billing_transactions/list.md
 func (s *Service) ListBillingTransactions(ctx context.Context, req *ListBillingTransactionsRequest, opts ...sdk.RequestOption) (*ListResult[BillingTransaction], error) {
 	var resp ListResult[BillingTransaction]
-	path := "/api/v1/billing_transactions"
+	path := "/api/v1/billing/billing_transactions"
 	if req != nil {
 		query := url.Values{}
 		if req.InvoiceID != "" {

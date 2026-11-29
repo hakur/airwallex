@@ -3,6 +3,7 @@ package risk_test
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"testing"
 	"time"
@@ -28,33 +29,28 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// invalidID 负例统一使用：验证请求序列化与错误解码路径真实可达。
+// fraud feedback 完整链路依赖发卡授权记录（真实卡交易产生，沙箱无法用 API 造出），
+// 见 _examples/risk；RFI 由风控流程异步发起，get/respond 同样迁至示例。
+const invalidID = "invalid-id-00000000"
+
 func TestFraudFeedbackLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Risk()
 
-	// List authorizations first to get an authorization ID
+	// 真实调用：发卡授权列表必须 2xx（空集是沙箱终态——授权由真实卡交易产生）
 	auths, err := testClient.Issuing().ListAuthorizations(ctx)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err), "list authorizations failed: %v", err)
-		t.Logf("list authorizations skipped: %v", err)
-		return
-	}
-	if len(auths.Items) == 0 {
-		t.Logf("no authorizations found, skipping fraud feedback lifecycle")
-		return
-	}
+	require.NoError(t, err, "list authorizations failed")
+	t.Logf("authorizations count: %d", len(auths.Items))
 
-	created, err := svc.CreateFraudFeedback(ctx, &risk.CreateFraudFeedbackRequest{
-		AuthorizationID:    auths.Items[0].TransactionID,
+	// 负例：无效授权 ID 的欺诈反馈必须返回确定错误（404，标准码在 source 字段）
+	var apiErr *sdk.APIError
+	_, err = svc.CreateFraudFeedback(ctx, &risk.CreateFraudFeedbackRequest{
+		AuthorizationID:    invalidID,
 		CardholderDecision: risk.CardholderDecisionAuthorized,
 	})
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err) || sdk.IsNotFound(err), "create fraud feedback failed: %v", err)
-		t.Logf("create fraud feedback skipped: %v", err)
-		return
-	}
-	require.NotNil(t, created)
-	t.Logf("created fraud feedback: authorization_id=%s", created.AuthorizationID)
+	require.ErrorAs(t, err, &apiErr, "create fraud feedback with invalid authorization id should fail")
+	require.Equal(t, http.StatusNotFound, apiErr.HTTPStatus)
 }
 
 func TestWatchlistLifecycle(t *testing.T) {
@@ -121,31 +117,50 @@ func TestRFILifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Risk()
 
+	// 真实调用：RFI 列表必须 2xx（空集是沙箱终态——RFI 由风控流程发起）
 	list, err := svc.ListRFIs(ctx)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err), "list rfis failed: %v", err)
-		t.Logf("list rfis skipped: %v", err)
-		return
-	}
+	require.NoError(t, err, "list rfis failed")
 	require.NotNil(t, list)
 	t.Logf("rfi count: %d", len(list.Items))
-	if len(list.Items) == 0 {
-		t.Logf("no rfis found, skipping get and respond")
-		return
-	}
 
-	id := list.Items[0].ID
-	fetched, err := svc.GetRFI(ctx, id)
-	require.NoError(t, err, "get rfi failed")
-	assert.Equal(t, id, fetched.ID, "rfi id mismatch")
+	// 负例：无效 ID 的查询与回复必须返回确定错误（完整链路见 _examples/risk）
+	var apiErr *sdk.APIError
+	_, err = svc.GetRFI(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "get rfi with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeResourceNotFound, apiErr.Code)
 
-	responded, err := svc.RespondRFI(ctx, id, &risk.RespondRFIRequest{
+	_, err = svc.RespondRFI(ctx, invalidID, &risk.RespondRFIRequest{
 		Questions: []risk.RFIQuestion{},
 	})
+	require.ErrorAs(t, err, &apiErr, "respond rfi with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeResourceNotFound, apiErr.Code)
+}
+
+// TestRiskReportLifecycle 覆盖风控报表 generate/retrieve 两个端点。
+// 报表生成按日期区间聚合交易风险数据，沙箱无数据时可能返回校验/权限类错误。
+func TestRiskReportLifecycle(t *testing.T) {
+	ctx := context.Background()
+	svc := testClient.Risk()
+
+	report, err := svc.GenerateRiskReport(ctx, &risk.GenerateRiskReportRequest{
+		StartDate: "2026-11-01",
+		EndDate:   "2026-11-20",
+		Type:      "PAYMENT_FRAUD_REPORT",
+	})
 	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "respond rfi failed: %v", err)
-		t.Logf("respond rfi skipped: %v", err)
-		return
+		require.True(t,
+			sdk.IsBadRequest(err) || sdk.IsValidationError(err) || sdk.IsInvalidArgument(err) ||
+				sdk.IsUnauthorized(err) || sdk.IsNotFound(err),
+			"generate risk report unexpected error: %v", err)
+		t.Logf("🔒 risk report generation blocked: %v", err)
+	} else {
+		require.NotEmpty(t, report.ID, "risk report id should not be empty")
+		t.Logf("generated risk report: %s status=%s", report.ID, report.Status)
 	}
-	t.Logf("responded rfi: %s", responded.ID)
+
+	// 负例：无效报表 ID 的查询必须返回确定错误（实测错误码为 report_not_found）
+	var apiErr *sdk.APIError
+	_, err = svc.GetRiskReport(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "get risk report with invalid id should fail")
+	require.Equal(t, string(sdk.ErrorCodeReportNotFound), apiErr.Code, "unexpected error code: %v", err)
 }

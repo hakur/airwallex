@@ -40,6 +40,14 @@ type CreditNoteLineItem struct {
 	Quantity int32 `json:"quantity,omitempty"`
 	// UnitAmount 单价。可选。
 	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// TaxBreakdown 税务明细组件列表。必填。
+	TaxBreakdown []TaxBreakdownComponent `json:"tax_breakdown"`
+	// TaxPercent 有效税率百分比。必填。
+	TaxPercent float64 `json:"tax_percent"`
+	// PriceTier 所属价格层级（VOLUME/GRADUATED 时存在）。可选。
+	PriceTier *LineItemTier `json:"price_tier,omitempty"`
+	// TaxAmount 税额。可选。
+	TaxAmount float64 `json:"tax_amount,omitempty"`
 	// DiscountAmounts 折扣金额列表。必填。
 	DiscountAmounts []CreditNoteLineItemDiscountAmount `json:"discount_amounts"`
 	// Metadata 元数据。可选。
@@ -99,6 +107,15 @@ type CreditNote struct {
 	FinalizedAt string `json:"finalized_at,omitempty"`
 	// VoidedAt 作废时间。可选。
 	VoidedAt string `json:"voided_at,omitempty"`
+	// EInvoicingDocumentID 关联电子发票文档唯一标识符（未生成时为 null）。可选。
+	EInvoicingDocumentID string `json:"e_invoicing_document_id,omitempty"`
+}
+
+// PreviewCreditNoteResponse 预览贷项通知单响应（含行项目列表）。
+type PreviewCreditNoteResponse struct {
+	CreditNote
+	// LineItems 行项目列表。必填。
+	LineItems []CreditNoteLineItem `json:"line_items"`
 }
 
 // CreateCreditNoteRequest 创建请求。
@@ -165,6 +182,8 @@ type CreditNoteLineItemInput struct {
 	Amount float64 `json:"amount,omitempty"`
 	// Description 描述。可选。
 	Description string `json:"description,omitempty"`
+	// InvoiceLineItemGroupID 发票行项分组唯一标识符。可选。
+	InvoiceLineItemGroupID string `json:"invoice_line_item_group_id,omitempty"`
 	// InvoiceLineItemID 发票行项唯一标识符。可选。
 	InvoiceLineItemID string `json:"invoice_line_item_id,omitempty"`
 	// Metadata 元数据。可选。
@@ -173,6 +192,8 @@ type CreditNoteLineItemInput struct {
 	Quantity int32 `json:"quantity,omitempty"`
 	// UnitAmount 单价。可选。
 	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// TaxIncluded 价格是否含税。可选。
+	TaxIncluded bool `json:"tax_included,omitempty"`
 }
 
 // AddCreditNoteLineItemsRequest 添加行项目请求。
@@ -197,6 +218,8 @@ type UpdateCreditNoteLineItemInput struct {
 	Quantity int32 `json:"quantity,omitempty"`
 	// UnitAmount 单价。可选。
 	UnitAmount float64 `json:"unit_amount,omitempty"`
+	// TaxIncluded 价格是否含税。可选。
+	TaxIncluded bool `json:"tax_included,omitempty"`
 }
 
 // UpdateCreditNoteLineItemsRequest 更新行项目请求。
@@ -253,8 +276,8 @@ func (s *Service) CreateCreditNote(ctx context.Context, req *CreateCreditNoteReq
 // PreviewCreditNote previews a credit note before creation.
 // PreviewCreditNote 预览贷项通知单。
 // 官方文档: https://www.airwallex.com/docs/api/billing/credit_notes/preview.md
-func (s *Service) PreviewCreditNote(ctx context.Context, req *PreviewCreditNoteRequest, opts ...sdk.RequestOption) (*CreditNote, error) {
-	var resp CreditNote
+func (s *Service) PreviewCreditNote(ctx context.Context, req *PreviewCreditNoteRequest, opts ...sdk.RequestOption) (*PreviewCreditNoteResponse, error) {
+	var resp PreviewCreditNoteResponse
 	err := s.doer.Do(ctx, "POST", "/api/v1/billing/credit_notes/preview", req, &resp, opts...)
 	return &resp, err
 }

@@ -42,6 +42,12 @@ type Customer struct {
 	// UpdatedAt is the update time. Optional.
 	// UpdatedAt 更新时间。可选。
 	UpdatedAt string `json:"updated_at,omitempty"`
+	// ClientSecret is the client secret for frontend SDK initialization. Optional.
+	// ClientSecret 前端 SDK 初始化用的客户端密钥。可选。
+	ClientSecret string `json:"client_secret,omitempty"`
+	// RequestID is the request identifier echoed back. Optional.
+	// RequestID 回显的请求标识符。可选。
+	RequestID string `json:"request_id,omitempty"`
 }
 
 // CreateCustomerRequest is the request to create a customer.
@@ -82,6 +88,9 @@ type UpdateCustomerRequest struct {
 	// RequestID is the unique request identifier. Required.
 	// RequestID 请求唯一标识符。必填。
 	RequestID string `json:"request_id"`
+	// MerchantCustomerID is the merchant customer unique identifier. Optional.
+	// MerchantCustomerID 商户客户唯一标识符。可选。
+	MerchantCustomerID string `json:"merchant_customer_id,omitempty"`
 	// Email is the email address. Optional.
 	// Email 邮箱地址。可选。
 	Email string `json:"email,omitempty"`
@@ -138,5 +147,22 @@ func (s *Service) UpdateCustomer(ctx context.Context, id string, req *UpdateCust
 func (s *Service) ListCustomers(ctx context.Context, opts ...sdk.RequestOption) (*sdk.ListResult[Customer], error) {
 	var resp sdk.ListResult[Customer]
 	err := s.doer.Do(ctx, "GET", "/api/v1/pa/customers", nil, &resp, opts...)
+	return &resp, err
+}
+
+// GenerateCustomerClientSecretResponse 生成客户客户端密钥响应。
+type GenerateCustomerClientSecretResponse struct {
+	// ClientSecret 浏览器/App 使用的客户端密钥（有效期 60 分钟）。可选。
+	ClientSecret string `json:"client_secret,omitempty"`
+	// ExpiredTime 密钥过期时间。可选。
+	ExpiredTime string `json:"expired_time,omitempty"`
+}
+
+// GenerateCustomerClientSecret generates a client secret for a customer.
+// GenerateCustomerClientSecret 生成客户客户端密钥（供浏览器/App SDK 使用）。
+// 官方文档: https://www.airwallex.com/docs/api/payments/customers/generate_client_secret.md
+func (s *Service) GenerateCustomerClientSecret(ctx context.Context, id string, opts ...sdk.RequestOption) (*GenerateCustomerClientSecretResponse, error) {
+	var resp GenerateCustomerClientSecretResponse
+	err := s.doer.Do(ctx, "GET", "/api/v1/pa/customers/"+id+"/generate_client_secret", nil, &resp, opts...)
 	return &resp, err
 }

@@ -45,9 +45,9 @@ type Transaction struct {
 	// CardNickname is the card nickname. Optional.
 	// CardNickname 卡片昵称。可选。
 	CardNickname string `json:"card_nickname,omitempty"`
-	// ClientData contains client data. Optional.
-	// ClientData 客户端数据。可选。
-	ClientData map[string]any `json:"client_data,omitempty"`
+	// ClientData contains client data (string per docs). Optional.
+	// ClientData 客户端数据（文档为字符串）。可选。
+	ClientData string `json:"client_data,omitempty"`
 	// DigitalWalletTokenID is the digital wallet token ID. Optional.
 	// DigitalWalletTokenID 数字钱包令牌ID。可选。
 	DigitalWalletTokenID string `json:"digital_wallet_token_id,omitempty"`
@@ -55,11 +55,11 @@ type Transaction struct {
 	// FailureReason 失败原因。可选。
 	FailureReason string `json:"failure_reason,omitempty"`
 	// FeeDetails contains fee details. Optional.
-	// FeeDetails 费用详情。可选。
-	FeeDetails []map[string]any `json:"fee_details,omitempty"`
-	// LifecycleID is the lifecycle ID. Optional.
-	// LifecycleID 生命周期ID。可选。
-	LifecycleID string `json:"lifecycle_id,omitempty"`
+	// FeeDetails 费用详情列表。可选。
+	FeeDetails []FeeDetail `json:"fee_details,omitempty"`
+	// CardTransactionData contains the card transaction chain identifiers. Optional.
+	// CardTransactionData 卡片交易链路编号（2026-07-17 版起替代 lifecycle_id）。可选。
+	CardTransactionData *CardTransactionData `json:"card_transaction_data,omitempty"`
 	// MaskedCardNumber is the masked card number. Optional.
 	// MaskedCardNumber 掩码卡号。可选。
 	MaskedCardNumber string `json:"masked_card_number,omitempty"`
@@ -77,7 +77,7 @@ type Transaction struct {
 	RetrievalRef string `json:"retrieval_ref,omitempty"`
 	// RiskDetails contains risk details. Optional.
 	// RiskDetails 风险详情。可选。
-	RiskDetails map[string]any `json:"risk_details,omitempty"`
+	RiskDetails *RiskDetail `json:"risk_details,omitempty"`
 	// AcquiringInstitutionIdentifier is the acquiring institution identifier. Optional.
 	// AcquiringInstitutionIdentifier 收单机构标识符。可选。
 	AcquiringInstitutionIdentifier string `json:"acquiring_institution_identifier,omitempty"`

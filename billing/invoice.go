@@ -8,6 +8,8 @@ import (
 
 // InvoiceLineItemPriceInput 发票行项价格输入。
 type InvoiceLineItemPriceInput struct {
+	// Currency 货币代码（内嵌价格定义时必填）。可选。
+	Currency string `json:"currency,omitempty"`
 	// Description 描述。可选。
 	Description string `json:"description,omitempty"`
 	// FlatAmount 固定金额。可选。
@@ -16,22 +18,40 @@ type InvoiceLineItemPriceInput struct {
 	PricingModel PricingModel `json:"pricing_model"`
 	// ProductID 产品唯一标识符。必填。
 	ProductID string `json:"product_id"`
+	// Product 内嵌产品定义（与 product_id 二选一）。可选。
+	Product *Product `json:"product,omitempty"`
+	// Metadata 元数据。可选。
+	Metadata map[string]string `json:"metadata,omitempty"`
+	// TaxIncluded 价格是否含税。可选。
+	TaxIncluded bool `json:"tax_included,omitempty"`
 	// UnitAmount 单价。可选。
 	UnitAmount float64 `json:"unit_amount,omitempty"`
 }
 
 // InvoiceLineItemInput 发票行项请求输入。
 type InvoiceLineItemInput struct {
+	// Description 描述。可选。
+	Description string `json:"description,omitempty"`
 	// Discounts 折扣列表。可选。
 	Discounts []DiscountInput `json:"discounts,omitempty"`
+	// InvoiceLineItemGroupID 行项分组唯一标识符。可选。
+	InvoiceLineItemGroupID string `json:"invoice_line_item_group_id,omitempty"`
 	// Metadata 元数据。可选。
 	Metadata map[string]string `json:"metadata,omitempty"`
 	// Price 价格。可选。
 	Price *InvoiceLineItemPriceInput `json:"price,omitempty"`
 	// PriceID 价格唯一标识符。可选。
 	PriceID string `json:"price_id,omitempty"`
+	// RateCardID 价目表唯一标识符（与 price_id 互斥）。可选。
+	RateCardID string `json:"rate_card_id,omitempty"`
+	// RateCardVersion 锁定的价目表版本号。可选。
+	RateCardVersion int32 `json:"rate_card_version,omitempty"`
 	// Quantity 数量。可选。
 	Quantity int32 `json:"quantity,omitempty"`
+	// TaxIncluded 价格是否含税。可选。
+	TaxIncluded bool `json:"tax_included,omitempty"`
+	// TaxPercent 有效税率百分比。可选。
+	TaxPercent float64 `json:"tax_percent,omitempty"`
 }
 
 // CreateInvoiceRequest 创建发票请求。
@@ -64,6 +84,14 @@ type CreateInvoiceRequest struct {
 	PaymentOptions *PaymentOptions `json:"payment_options,omitempty"`
 	// PaymentSourceID 支付来源唯一标识符。可选。
 	PaymentSourceID string `json:"payment_source_id,omitempty"`
+	// EnableAutomaticTax 是否启用自动税务。可选。
+	EnableAutomaticTax bool `json:"enable_automatic_tax,omitempty"`
+	// Footer 页脚补充说明。可选。
+	Footer string `json:"footer,omitempty"`
+	// Number 发票编号。可选。
+	Number string `json:"number,omitempty"`
+	// UIOptions 数字发票页 UI 配置。可选。
+	UIOptions *UIOptions `json:"ui_options,omitempty"`
 }
 
 // UpdateInvoiceRequest 更新发票请求。
@@ -94,6 +122,12 @@ type UpdateInvoiceRequest struct {
 	PaymentOptions *PaymentOptions `json:"payment_options,omitempty"`
 	// PaymentSourceID 支付来源唯一标识符。可选。
 	PaymentSourceID string `json:"payment_source_id,omitempty"`
+	// EnableAutomaticTax 是否启用自动税务。可选。
+	EnableAutomaticTax bool `json:"enable_automatic_tax,omitempty"`
+	// Footer 页脚补充说明。可选。
+	Footer string `json:"footer,omitempty"`
+	// UIOptions 数字发票页 UI 配置。可选。
+	UIOptions *UIOptions `json:"ui_options,omitempty"`
 }
 
 // AddInvoiceLineItemsRequest 添加发票行项请求。
@@ -106,6 +140,8 @@ type AddInvoiceLineItemsRequest struct {
 
 // UpdateInvoiceLineItem 更新发票行项。
 type UpdateInvoiceLineItem struct {
+	// Description 描述。可选。
+	Description string `json:"description,omitempty"`
 	// Discounts 折扣列表。可选。
 	Discounts []DiscountInput `json:"discounts,omitempty"`
 	// ID 唯一标识符。必填。
@@ -114,6 +150,8 @@ type UpdateInvoiceLineItem struct {
 	Metadata map[string]string `json:"metadata,omitempty"`
 	// Quantity 数量。可选。
 	Quantity int32 `json:"quantity,omitempty"`
+	// TaxPercent 有效税率百分比。可选。
+	TaxPercent float64 `json:"tax_percent,omitempty"`
 }
 
 // UpdateInvoiceLineItemsRequest 更新发票行项请求。
@@ -150,6 +188,14 @@ type PreviewInvoiceRequest struct {
 	SubscriptionID string `json:"subscription_id,omitempty"`
 	// TrialEndsAt 试用结束时间。可选。
 	TrialEndsAt string `json:"trial_ends_at,omitempty"`
+	// BillingAction 预览的账单行为（仅 subscription_id 时适用）。可选。
+	BillingAction BillingAction `json:"billing_action,omitempty"`
+	// DefaultProrationMode 默认按比例处理方式（NONE/PRORATED/ALL）。可选。
+	DefaultProrationMode ProrationBehavior `json:"default_proration_mode,omitempty"`
+	// EnableAutomaticTax 是否自动计算发票税务。可选。
+	EnableAutomaticTax bool `json:"enable_automatic_tax,omitempty"`
+	// ProrationDate 按比例计算时间戳。可选。
+	ProrationDate string `json:"proration_date,omitempty"`
 }
 
 // InvoiceLineItem 发票行项响应。
@@ -182,6 +228,26 @@ type InvoiceLineItem struct {
 	Quantity int32 `json:"quantity,omitempty"`
 	// UpdatedAt 更新时间。必填。
 	UpdatedAt string `json:"updated_at"`
+	// Description 描述。可选。
+	Description string `json:"description,omitempty"`
+	// LineItemGroupID 行项分组唯一标识符。可选。
+	LineItemGroupID string `json:"line_item_group_id,omitempty"`
+	// PriceTier 所属价格层级（与 rate_card_item_tier 互斥）。可选。
+	PriceTier *LineItemTier `json:"price_tier,omitempty"`
+	// RateCardItem 计费的价目表项（与 price 互斥）。可选。
+	RateCardItem *RateCardItem `json:"rate_card_item,omitempty"`
+	// RateCardItemTier 价目表项层级（与 price_tier 互斥）。可选。
+	RateCardItemTier *LineItemTier `json:"rate_card_item_tier,omitempty"`
+	// RemainingCreditableAmount 剩余可贷记金额（不含税与折扣）。可选。
+	RemainingCreditableAmount float64 `json:"remaining_creditable_amount,omitempty"`
+	// RemainingCreditableQuantity 剩余可贷记数量。可选。
+	RemainingCreditableQuantity float64 `json:"remaining_creditable_quantity,omitempty"`
+	// TaxAmount 税额。可选。
+	TaxAmount float64 `json:"tax_amount,omitempty"`
+	// TaxBreakdown 税务明细组件列表。可选。
+	TaxBreakdown []TaxBreakdownComponent `json:"tax_breakdown,omitempty"`
+	// TaxPercent 有效税率百分比。可选。
+	TaxPercent float64 `json:"tax_percent,omitempty"`
 }
 
 // PreviewInvoiceItem 预览发票行项。
@@ -202,6 +268,14 @@ type PreviewInvoiceItem struct {
 	Price Price `json:"price"`
 	// Quantity 数量。必填。
 	Quantity int32 `json:"quantity"`
+	// RemainingCreditableQuantity 剩余可贷记数量。可选。
+	RemainingCreditableQuantity float64 `json:"remaining_creditable_quantity,omitempty"`
+	// TaxAmount 税额。可选。
+	TaxAmount float64 `json:"tax_amount,omitempty"`
+	// TaxBreakdown 税务明细组件列表。可选。
+	TaxBreakdown []TaxBreakdownComponent `json:"tax_breakdown,omitempty"`
+	// TaxPercent 有效税率百分比。可选。
+	TaxPercent float64 `json:"tax_percent,omitempty"`
 }
 
 // Invoice represents an invoice response.
@@ -277,6 +351,22 @@ type Invoice struct {
 	UpdatedAt string `json:"updated_at"`
 	// VoidedAt 作废时间。可选。
 	VoidedAt string `json:"voided_at,omitempty"`
+	// AmountDue 剩余应付金额（到 0 时支付状态转 PAID）。必填。
+	AmountDue float64 `json:"amount_due"`
+	// AutomaticTaxStatus 自动税务状态。必填。
+	AutomaticTaxStatus AutomaticTaxStatus `json:"automatic_tax_status"`
+	// EnableAutomaticTax 是否启用自动税务。必填。
+	EnableAutomaticTax bool `json:"enable_automatic_tax"`
+	// BankTransferInstructions 银行转账付款说明（启用且币种/客户符合条件时返回）。可选。
+	BankTransferInstructions *BankTransferInstructions `json:"bank_transfer_instructions,omitempty"`
+	// BillingCustomer 账单客户快照。可选。
+	BillingCustomer *BillingCustomerSnapshot `json:"billing_customer,omitempty"`
+	// EInvoicingDocumentID 关联电子发票文档唯一标识符（未生成时为 null）。可选。
+	EInvoicingDocumentID string `json:"e_invoicing_document_id,omitempty"`
+	// Footer 页脚补充说明（展示在发票 PDF）。可选。
+	Footer string `json:"footer,omitempty"`
+	// UIOptions 数字发票页 UI 配置。可选。
+	UIOptions *UIOptions `json:"ui_options,omitempty"`
 }
 
 // PreviewInvoiceResponse 预览发票响应。
@@ -301,6 +391,12 @@ type PreviewInvoiceResponse struct {
 	TotalAmount float64 `json:"total_amount"`
 	// TotalDiscountAmounts 总折扣金额列表。必填。
 	TotalDiscountAmounts []DiscountAmount `json:"total_discount_amounts"`
+	// AutomaticTaxStatus 自动税务状态。必填。
+	AutomaticTaxStatus AutomaticTaxStatus `json:"automatic_tax_status"`
+	// EnableAutomaticTax 是否启用自动税务。必填。
+	EnableAutomaticTax bool `json:"enable_automatic_tax"`
+	// TotalTaxAmount 总税额。必填。
+	TotalTaxAmount float64 `json:"total_tax_amount"`
 }
 
 // DeleteInvoiceResponse 删除发票响应。
@@ -336,7 +432,7 @@ type ListInvoicesRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/create.md
 func (s *Service) CreateInvoice(ctx context.Context, req *CreateInvoiceRequest, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/create", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/create", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -345,7 +441,7 @@ func (s *Service) CreateInvoice(ctx context.Context, req *CreateInvoiceRequest, 
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/preview.md
 func (s *Service) PreviewInvoice(ctx context.Context, req *PreviewInvoiceRequest, opts ...sdk.RequestOption) (*PreviewInvoiceResponse, error) {
 	var resp PreviewInvoiceResponse
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/preview", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/preview", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -354,7 +450,7 @@ func (s *Service) PreviewInvoice(ctx context.Context, req *PreviewInvoiceRequest
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/retrieve.md
 func (s *Service) GetInvoice(ctx context.Context, id string, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "GET", "/api/v1/invoices/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/invoices/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -363,7 +459,7 @@ func (s *Service) GetInvoice(ctx context.Context, id string, opts ...sdk.Request
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/update.md
 func (s *Service) UpdateInvoice(ctx context.Context, id string, req *UpdateInvoiceRequest, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/"+id+"/update", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/"+id+"/update", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -372,7 +468,7 @@ func (s *Service) UpdateInvoice(ctx context.Context, id string, req *UpdateInvoi
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/finalize.md
 func (s *Service) FinalizeInvoice(ctx context.Context, id string, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/"+id+"/finalize", nil, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/"+id+"/finalize", nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -381,7 +477,7 @@ func (s *Service) FinalizeInvoice(ctx context.Context, id string, opts ...sdk.Re
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/void.md
 func (s *Service) VoidInvoice(ctx context.Context, id string, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/"+id+"/void", nil, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/"+id+"/void", nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -390,7 +486,7 @@ func (s *Service) VoidInvoice(ctx context.Context, id string, opts ...sdk.Reques
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/mark_as_paid.md
 func (s *Service) MarkInvoiceAsPaid(ctx context.Context, id string, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/"+id+"/mark_as_paid", nil, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/"+id+"/mark_as_paid", nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -399,7 +495,7 @@ func (s *Service) MarkInvoiceAsPaid(ctx context.Context, id string, opts ...sdk.
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/delete.md
 func (s *Service) DeleteInvoice(ctx context.Context, id string, opts ...sdk.RequestOption) (*DeleteInvoiceResponse, error) {
 	var resp DeleteInvoiceResponse
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/"+id+"/delete", nil, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/"+id+"/delete", nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -408,7 +504,7 @@ func (s *Service) DeleteInvoice(ctx context.Context, id string, opts ...sdk.Requ
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/add_line_items.md
 func (s *Service) AddInvoiceLineItems(ctx context.Context, id string, req *AddInvoiceLineItemsRequest, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/"+id+"/add_line_items", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/"+id+"/add_line_items", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -417,7 +513,7 @@ func (s *Service) AddInvoiceLineItems(ctx context.Context, id string, req *AddIn
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/update_line_items.md
 func (s *Service) UpdateInvoiceLineItems(ctx context.Context, id string, req *UpdateInvoiceLineItemsRequest, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/"+id+"/update_line_items", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/"+id+"/update_line_items", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -426,7 +522,7 @@ func (s *Service) UpdateInvoiceLineItems(ctx context.Context, id string, req *Up
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/delete_line_items.md
 func (s *Service) DeleteInvoiceLineItems(ctx context.Context, id string, req *DeleteInvoiceLineItemsRequest, opts ...sdk.RequestOption) (*Invoice, error) {
 	var resp Invoice
-	err := s.doer.Do(ctx, "POST", "/api/v1/invoices/"+id+"/delete_line_items", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/invoices/"+id+"/delete_line_items", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -435,7 +531,7 @@ func (s *Service) DeleteInvoiceLineItems(ctx context.Context, id string, req *De
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/list.md
 func (s *Service) ListInvoices(ctx context.Context, req *ListInvoicesRequest, opts ...sdk.RequestOption) (*ListResult[Invoice], error) {
 	var resp ListResult[Invoice]
-	err := s.doer.Do(ctx, "GET", "/api/v1/invoices", req, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/invoices", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -444,7 +540,7 @@ func (s *Service) ListInvoices(ctx context.Context, req *ListInvoicesRequest, op
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/list.md
 func (s *Service) ListInvoiceLineItems(ctx context.Context, invoiceID string, opts ...sdk.RequestOption) (*ListResult[InvoiceLineItem], error) {
 	var resp ListResult[InvoiceLineItem]
-	err := s.doer.Do(ctx, "GET", "/api/v1/invoices/"+invoiceID+"/line_items", nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/invoices/"+invoiceID+"/line_items", nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -453,6 +549,6 @@ func (s *Service) ListInvoiceLineItems(ctx context.Context, invoiceID string, op
 // 官方文档: https://www.airwallex.com/docs/api/billing/invoices/retrieve.md
 func (s *Service) GetInvoiceLineItem(ctx context.Context, invoiceID, itemID string, opts ...sdk.RequestOption) (*InvoiceLineItem, error) {
 	var resp InvoiceLineItem
-	err := s.doer.Do(ctx, "GET", "/api/v1/invoices/"+invoiceID+"/line_items/"+itemID, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/invoices/"+invoiceID+"/line_items/"+itemID, nil, &resp, opts...)
 	return &resp, err
 }

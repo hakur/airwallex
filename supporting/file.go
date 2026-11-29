@@ -71,12 +71,17 @@ type DownloadLinksResponse struct {
 	Files []FileDownloadLink `json:"files,omitempty"`
 }
 
-// UploadFile uploads a file.
-// UploadFile 上传文件。
+// UploadFile uploads a file (served on a dedicated files host, e.g. files.sandbox.airwallex.com).
+// UploadFile 上传文件（文件上传服务使用独立域名，如 files.sandbox.airwallex.com）。
 // 官方文档: https://www.airwallex.com/docs/api/supporting_services/file_service/upload_files.md
 func (s *Service) UploadFile(ctx context.Context, req *UploadFileRequest, opts ...sdk.RequestOption) (*UploadFileResponse, error) {
 	var resp UploadFileResponse
-	err := s.doer.Do(ctx, "POST", "/api/v1/files/upload", req, &resp, opts...)
+	// 文件上传端点位于独立域名；未配置时回退到默认 BaseURL（由 API 返回迁移提示）
+	uploadPath := "/api/v1/files/upload"
+	if s.filesBaseURL != "" {
+		uploadPath = s.filesBaseURL + uploadPath
+	}
+	err := s.doer.Do(ctx, "POST", uploadPath, req, &resp, opts...)
 	return &resp, err
 }
 

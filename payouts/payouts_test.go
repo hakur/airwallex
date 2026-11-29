@@ -133,35 +133,23 @@ func TestBeneficiaryLifecycle(t *testing.T) {
 			},
 		},
 	})
-	if err != nil {
-		require.Error(t, err, "validate beneficiary blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
-	} else {
-		t.Logf("validate beneficiary result: %v", validated)
-	}
+	require.NoError(t, err, "validate beneficiary failed")
+	t.Logf("validate beneficiary result: %v", validated)
 
+	// VerifyAccount：扁平请求体；使用官方文档示例的英国本地清算组合（GB/PERSONAL/LOCAL/sort_code）
 	verifyResp, err := svc.VerifyAccount(ctx, &payouts.VerifyAccountRequest{
-		RequestID: "ben-verify-" + time.Now().Format("20060102150405"),
-		Beneficiary: &payouts.BeneficiaryInput{
-			Type:       payouts.BeneficiaryTypeBankAccount,
-			EntityType: "COMPANY",
-			BankDetails: &payouts.BankDetails{
-				AccountCurrency:      sdk.CurrencyUSD,
-				AccountName:          "Test User",
-				AccountNumber:        "50001121",
-				BankCountryCode:      sdk.CountryCodeUS,
-				LocalClearingSystem:  "ACH",
-				AccountRoutingType1:  "aba",
-				AccountRoutingValue1: "021000021",
-			},
+		EntityType:     payouts.EntityTypePersonal,
+		TransferMethod: payouts.TransferMethodLocal,
+		BankDetails: &payouts.BankDetails{
+			AccountName:          "Betty Morris",
+			AccountNumber:        "10006132",
+			BankCountryCode:      sdk.CountryCodeGB,
+			AccountRoutingType1:  "sort_code",
+			AccountRoutingValue1: "040568",
 		},
 	})
-	if err != nil {
-		require.Error(t, err, "verify account blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
-	} else {
-		t.Logf("verify account valid=%v", verifyResp.Valid)
-	}
+	require.NoError(t, err, "verify account failed")
+	t.Logf("verify account code=%s details=%v", verifyResp.Code, verifyResp.Details)
 
 	_, err = svc.GenerateAPISchema(ctx, &payouts.GenerateSchemaRequest{
 		Type:                payouts.BeneficiaryTypeBankAccount,
@@ -171,12 +159,8 @@ func TestBeneficiaryLifecycle(t *testing.T) {
 		TransferMethod:      payouts.TransferMethodLocal,
 		LocalClearingSystem: "ACH",
 	})
-	if err != nil {
-		require.Error(t, err, "generate api schema blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
-	} else {
-		t.Logf("generate api schema succeeded")
-	}
+	require.NoError(t, err, "generate api schema failed")
+	t.Logf("generate api schema succeeded")
 
 	_, err = svc.GenerateFormSchema(ctx, &payouts.GenerateSchemaRequest{
 		Type:                payouts.BeneficiaryTypeBankAccount,
@@ -186,23 +170,19 @@ func TestBeneficiaryLifecycle(t *testing.T) {
 		TransferMethod:      payouts.TransferMethodLocal,
 		LocalClearingSystem: "ACH",
 	})
-	if err != nil {
-		require.Error(t, err, "generate form schema blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
-	} else {
-		t.Logf("generate form schema succeeded")
-	}
+	require.NoError(t, err, "generate form schema failed")
+	t.Logf("generate form schema succeeded")
 
 	institutions, err := svc.GetSupportedFinancialInstitutions(ctx, &payouts.GetSupportedFinancialInstitutionsRequest{
-		CountryCode: sdk.CountryCodeUS,
-		Currency:    sdk.CurrencyUSD,
+		AccountCurrency:     sdk.CurrencyUSD,
+		BankCountryCode:     sdk.CountryCodeUS,
+		EntityType:          payouts.EntityTypePersonal,
+		TransferMethod:      payouts.TransferMethodLocal,
+		LocalClearingSystem: "ACH",
+		Keyword:             "Bank",
 	})
-	if err != nil {
-		require.Error(t, err, "get supported institutions blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
-	} else {
-		t.Logf("supported institutions count: %d", len(institutions.Items))
-	}
+	require.NoError(t, err, "get supported financial institutions failed")
+	t.Logf("supported institutions count: %d", len(institutions.Items))
 
 	fetched2, err := svc.GetBeneficiary(ctx, created.ID)
 	require.NoError(t, err, "get beneficiary failed")
@@ -289,19 +269,31 @@ func TestTransferLifecycle(t *testing.T) {
 		t.Logf("validate transfer result: %v", valid)
 	}
 
+	// CancelTransfer：沙箱转账即时结算，已结算转账不可取消（update_unsupported）
 	cancelled, err := svc.CancelTransfer(ctx, transfer.ID)
 	if err != nil {
-		require.Error(t, err, "cancel transfer blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
+		require.True(t, sdk.IsUpdateUnsupported(err) || sdk.IsInvalidStatusForOperation(err) || sdk.IsBadRequest(err),
+			"unexpected error type: %v", err)
+		t.Logf("🔒 cancel transfer blocked (transfer already settled in sandbox): %v", err)
 	} else {
+		assert.True(t, cancelled, "transfer should be cancelled")
 		t.Logf("cancelled transfer: %v", cancelled)
 	}
 
-	// 确认转账资金（在 Sandbox 中不支持的端点）
+	// 列出转账（生命周期步骤）
+	transfers, err := svc.ListTransfers(ctx)
+	require.NoError(t, err, "list transfers failed")
+	require.NotEmpty(t, transfers.Items, "expected at least one transfer in list")
+	t.Logf("transfers count: %d", len(transfers.Items))
+
+	// 确认转账资金：沙箱不支持该操作（confirm_funding_unsupported）
 	_, err = svc.ConfirmTransferFunding(ctx, transfer.ID, &payouts.ConfirmTransferFundingRequest{})
 	if err != nil {
-		require.Error(t, err, "confirm transfer funding blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
+		require.True(t, sdk.IsConfirmFundingUnsupported(err) || sdk.IsBadRequest(err) || sdk.IsInvalidStatusForOperation(err),
+			"unexpected error type: %v", err)
+		t.Logf("🔒 confirm transfer funding blocked (not supported in sandbox): %v", err)
+	} else {
+		t.Logf("confirmed transfer funding")
 	}
 }
 
@@ -321,61 +313,143 @@ func TestBatchTransferLifecycle(t *testing.T) {
 	assert.Equal(t, created.ID, fetched.ID, "batch transfer id mismatch")
 
 	list, err := svc.ListBatchTransfers(ctx)
-	if err != nil {
-		require.Error(t, err, "list batch transfers blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
-	} else {
-		t.Logf("batch transfer list count: %d", len(list.Items))
-	}
+	require.NoError(t, err, "list batch transfers failed")
+	t.Logf("batch transfer list count: %d", len(list.Items))
 
 	_, err = svc.QuoteBatchTransfer(ctx, created.ID, &payouts.QuoteBatchTransferRequest{
 		Validity: "HR_1",
 	})
 	if err != nil {
-		require.Error(t, err, "quote batch transfer blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
+		require.True(t, sdk.IsBadRequest(err) || sdk.IsValidationError(err) || sdk.IsInvalidStatusForOperation(err),
+			"unexpected error type: %v", err)
+		t.Logf("🔒 quote batch transfer blocked: %v", err)
 	} else {
 		t.Logf("quote batch transfer succeeded")
 	}
 
+	// SubmitBatchTransfer：空批次提交被拒绝（action_unsupported）
 	_, err = svc.SubmitBatchTransfer(ctx, created.ID)
 	if err != nil {
-		require.Error(t, err, "submit batch transfer blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
+		require.True(t, sdk.IsActionUnsupported(err) || sdk.IsBadRequest(err) || sdk.IsValidationError(err) || sdk.IsInvalidStatusForOperation(err),
+			"unexpected error type: %v", err)
+		t.Logf("🔒 submit batch transfer blocked (empty batch not submittable): %v", err)
 	} else {
 		t.Logf("submit batch transfer succeeded")
 	}
 
-	// 批量转账子资源操作（在删除之前执行）
+	// 批量转账子资源操作（在删除之前执行）：空列表为合法空操作
 	_, err = svc.AddBatchTransferItems(ctx, created.ID, &payouts.AddBatchTransferItemsRequest{
 		Items: []payouts.CreateTransferRequest{},
 	})
-	if err != nil {
-		require.Error(t, err, "add batch transfer items blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
-	}
+	require.NoError(t, err, "add empty batch transfer items failed (no-op)")
 
 	_, err = svc.DeleteBatchTransferItems(ctx, created.ID, &payouts.DeleteBatchTransferItemsRequest{
 		ItemIDs: []string{},
 	})
 	if err != nil {
-		require.Error(t, err, "delete batch transfer items blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
+		require.True(t, sdk.IsBadRequest(err) || sdk.IsValidationError(err) || sdk.IsInvalidArgument(err),
+			"unexpected error type: %v", err)
+	} else {
+		t.Logf("deleted empty batch transfer items (no-op)")
 	}
 
 	_, err = svc.ListBatchTransferItems(ctx, created.ID)
 	if err != nil {
-		require.Error(t, err, "list batch transfer items blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
+		require.True(t, sdk.IsBadRequest(err) || sdk.IsValidationError(err) || sdk.IsNotFound(err) || sdk.IsResourceNotFound(err),
+			"unexpected error type: %v", err)
+		t.Logf("🔒 list batch transfer items blocked: %v", err)
 	} else {
 		t.Logf("listed batch transfer items successfully")
 	}
 
 	err = svc.DeleteBatchTransfer(ctx, created.ID)
 	if err != nil {
-		require.Error(t, err, "delete batch transfer blocked")
-		t.Logf("🔒 endpoint blocked: %v", err)
+		require.True(t, sdk.IsBadRequest(err) || sdk.IsValidationError(err) || sdk.IsInvalidStatusForOperation(err) || sdk.IsNotFound(err) || sdk.IsResourceNotFound(err),
+			"unexpected error type: %v", err)
+		t.Logf("🔒 delete batch transfer blocked: %v", err)
 	} else {
 		t.Logf("deleted batch transfer: %s", created.ID)
 	}
+}
+
+// TestBeneficiaryTaxLifecycle 覆盖收款人税务档案/税务报表 13 个端点：
+// tax_profiles create/get/list/amendments create+get/versions list+get/download、download_versions、
+// tax_statements submit/download/list/get。
+// 税务档案需提交完整 W-8/W-9 表格数据，沙箱无预置数据；列表做真实调用，其余用 invalid-ID 确定性负例。
+func TestBeneficiaryTaxLifecycle(t *testing.T) {
+	ctx := context.Background()
+	svc := testClient.Payouts()
+	const invalidTaxID = "invalid-tax-id-00000000"
+
+	profiles, err := svc.ListBeneficiaryTaxProfiles(ctx, &payouts.ListBeneficiaryTaxProfilesRequest{PageSize: 10})
+	if err != nil {
+		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err) || sdk.IsInvalidArgument(err),
+			"list beneficiary tax profiles unexpected error: %v", err)
+		t.Logf("🔒 beneficiary tax profiles blocked: %v", err)
+	} else {
+		t.Logf("beneficiary tax profiles count: %d", len(profiles.Items))
+	}
+
+	statements, err := svc.ListBeneficiaryTaxStatements(ctx, &payouts.ListBeneficiaryTaxStatementsRequest{TaxYear: 2025, PageSize: 10})
+	if err != nil {
+		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err) || sdk.IsInvalidArgument(err),
+			"list beneficiary tax statements unexpected error: %v", err)
+		t.Logf("🔒 beneficiary tax statements blocked: %v", err)
+	} else {
+		t.Logf("beneficiary tax statements count: %d", len(statements.Items))
+	}
+
+	reject := func(err error, name string) {
+		t.Helper()
+		require.Error(t, err, "%s with invalid id should fail", name)
+		require.True(t,
+			sdk.IsNotFound(err) || sdk.IsResourceNotFound(err) || sdk.IsBadRequest(err) ||
+				sdk.IsValidationError(err) || sdk.IsInvalidArgument(err),
+			"%s unexpected error type: %v", name, err)
+	}
+
+	_, err = svc.GetBeneficiaryTaxProfile(ctx, invalidTaxID)
+	reject(err, "get beneficiary tax profile")
+
+	_, err = svc.CreateBeneficiaryTaxProfile(ctx, &payouts.CreateBeneficiaryTaxProfileRequest{
+		ExternalID:     "recipient-negative-case",
+		ProfileDetails: map[string]any{},
+		SignatureName:  "Negative Case",
+		Type:           "W_9",
+	})
+	if err != nil {
+		require.True(t, sdk.IsBadRequest(err) || sdk.IsValidationError(err) || sdk.IsInvalidArgument(err) || sdk.IsUnauthorized(err),
+			"create beneficiary tax profile unexpected error: %v", err)
+	}
+
+	_, err = svc.CreateBeneficiaryTaxProfileAmendment(ctx, invalidTaxID, &payouts.CreateBeneficiaryTaxProfileAmendmentRequest{
+		ProfileDetails: map[string]any{},
+		SignatureName:  "Negative Case",
+		Type:           "W_9",
+	})
+	reject(err, "create beneficiary tax profile amendment")
+
+	_, err = svc.GetBeneficiaryTaxProfileAmendment(ctx, invalidTaxID, invalidTaxID)
+	reject(err, "get beneficiary tax profile amendment")
+
+	_, err = svc.ListBeneficiaryTaxProfileVersions(ctx, invalidTaxID)
+	reject(err, "list beneficiary tax profile versions")
+
+	_, err = svc.GetBeneficiaryTaxProfileVersion(ctx, invalidTaxID, 1)
+	reject(err, "get beneficiary tax profile version")
+
+	_, err = svc.DownloadBeneficiaryTaxProfile(ctx, invalidTaxID)
+	reject(err, "download beneficiary tax profile")
+
+	_, err = svc.DownloadBeneficiaryTaxProfileVersion(ctx, invalidTaxID, 1)
+	reject(err, "download beneficiary tax profile version")
+
+	_, err = svc.SubmitBeneficiaryTaxStatement(ctx, invalidTaxID)
+	reject(err, "submit beneficiary tax statement")
+
+	_, err = svc.DownloadBeneficiaryTaxStatement(ctx, invalidTaxID)
+	reject(err, "download beneficiary tax statement")
+
+	_, err = svc.GetBeneficiaryTaxStatement(ctx, invalidTaxID)
+	reject(err, "get beneficiary tax statement")
 }

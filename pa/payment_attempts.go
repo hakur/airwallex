@@ -66,6 +66,20 @@ type PaymentAttempt struct {
 	AuthenticationData map[string]any `json:"authentication_data,omitempty"`
 	// PaymentMethodOptions 支付方式选项。可选。
 	PaymentMethodOptions map[string]any `json:"payment_method_options,omitempty"`
+	// AcquirerReferenceNumber 收单机构参考号。可选。
+	AcquirerReferenceNumber string `json:"acquirer_reference_number,omitempty"`
+	// AgenticPaymentData 智能体支付数据。可选。
+	AgenticPaymentData map[string]any `json:"agentic_payment_data,omitempty"`
+	// DCCData 动态货币转换（DCC）数据。可选。
+	DCCData map[string]any `json:"dcc_data,omitempty"`
+	// MerchantAdviceCode 商户建议码。可选。
+	MerchantAdviceCode string `json:"merchant_advice_code,omitempty"`
+	// PaymentConsentID 支付授权唯一标识符。可选。
+	PaymentConsentID string `json:"payment_consent_id,omitempty"`
+	// ProviderOriginalResponseDescription 支付提供商原始响应描述。可选。
+	ProviderOriginalResponseDescription string `json:"provider_original_response_description,omitempty"`
+	// TerminalID 终端标识符（2026-06-30 版起替代 terminal_info.terminal_id）。可选。
+	TerminalID string `json:"terminal_id,omitempty"`
 }
 
 // GetPaymentAttempt retrieves a payment attempt by ID.

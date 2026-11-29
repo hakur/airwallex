@@ -6,48 +6,82 @@ import (
 	"github.com/hakur/airwallex/sdk"
 )
 
-// IssuingTransactionType represents the issuing transaction type.
-// IssuingTransactionType 发卡交易类型。
-type IssuingTransactionType = string
+// SimulatedTransactionType represents the simulated issuing transaction type.
+// SimulatedTransactionType 模拟发卡交易类型（2026-08-21 版起替代 transaction_type）。
+type SimulatedTransactionType = string
 
 const (
-	// IssuingTransactionTypeAuthorization is an authorization type.
-	IssuingTransactionTypeAuthorization IssuingTransactionType = "AUTHORIZATION"
-	// IssuingTransactionTypeClearing is a clearing type.
-	IssuingTransactionTypeClearing IssuingTransactionType = "CLEARING"
-	// IssuingTransactionTypeRefund is a refund type.
-	IssuingTransactionTypeRefund IssuingTransactionType = "REFUND"
-	// IssuingTransactionTypeReversal is a reversal type.
-	IssuingTransactionTypeReversal IssuingTransactionType = "REVERSAL"
-	// IssuingTransactionTypeOriginalCredit is an original credit type.
-	IssuingTransactionTypeOriginalCredit IssuingTransactionType = "ORIGINAL_CREDIT"
+	// SimulatedTransactionTypeAuthorization 授权。
+	SimulatedTransactionTypeAuthorization SimulatedTransactionType = "AUTHORIZATION"
+	// SimulatedTransactionTypeClearing 清算。
+	SimulatedTransactionTypeClearing SimulatedTransactionType = "CLEARING"
+	// SimulatedTransactionTypeReversalAuth 授权反转。
+	SimulatedTransactionTypeReversalAuth SimulatedTransactionType = "REVERSAL_AUTH"
 )
 
-// IssuingTransactionStatus represents the issuing transaction status.
-// IssuingTransactionStatus 发卡交易状态。
-type IssuingTransactionStatus = string
+// SimulatedTransactionProcessResult represents the process result of a simulated issuing transaction.
+// SimulatedTransactionProcessResult 模拟发卡交易处理结果（2026-08-21 版起替代 status）。
+type SimulatedTransactionProcessResult = string
 
 const (
-	// IssuingTransactionStatusApproved is the approved status.
-	IssuingTransactionStatusApproved IssuingTransactionStatus = "APPROVED"
-	// IssuingTransactionStatusPending is the pending status.
-	IssuingTransactionStatusPending IssuingTransactionStatus = "PENDING"
-	// IssuingTransactionStatusFailed is the failed status.
-	IssuingTransactionStatusFailed IssuingTransactionStatus = "FAILED"
+	// SimulatedProcessResultApproved 已批准。
+	SimulatedProcessResultApproved SimulatedTransactionProcessResult = "APPROVED"
+	// SimulatedProcessResultDeclined 已拒绝。
+	SimulatedProcessResultDeclined SimulatedTransactionProcessResult = "DECLINED"
+)
+
+// SimulatedTransactionSubtype represents the subtype of a simulated issuing transaction.
+// SimulatedTransactionSubtype 模拟发卡交易子类型（2026-08-21 版起与 type 配对替代 transaction_type）。
+type SimulatedTransactionSubtype = string
+
+const (
+	// SimulatedSubtypeAuthorization 授权。
+	SimulatedSubtypeAuthorization SimulatedTransactionSubtype = "AUTHORIZATION"
+	// SimulatedSubtypeIncrementalAuthorization 增量授权。
+	SimulatedSubtypeIncrementalAuthorization SimulatedTransactionSubtype = "INCREMENTAL_AUTHORIZATION"
+	// SimulatedSubtypeVerification 交易验证。
+	SimulatedSubtypeVerification SimulatedTransactionSubtype = "VERIFICATION"
+	// SimulatedSubtypeReversal 反转。
+	SimulatedSubtypeReversal SimulatedTransactionSubtype = "REVERSAL"
+	// SimulatedSubtypePartialReversal 部分反转。
+	SimulatedSubtypePartialReversal SimulatedTransactionSubtype = "PARTIAL_REVERSAL"
+	// SimulatedSubtypeExpiredAuthorization 过期授权。
+	SimulatedSubtypeExpiredAuthorization SimulatedTransactionSubtype = "EXPIRED_AUTHORIZATION"
+	// SimulatedSubtypeClearing 清算。
+	SimulatedSubtypeClearing SimulatedTransactionSubtype = "CLEARING"
+	// SimulatedSubtypePartialClearing 部分清算。
+	SimulatedSubtypePartialClearing SimulatedTransactionSubtype = "PARTIAL_CLEARING"
+	// SimulatedSubtypeClearingReversal 清算反转。
+	SimulatedSubtypeClearingReversal SimulatedTransactionSubtype = "CLEARING_REVERSAL"
 )
 
 // IssuingTransaction represents an issuing transaction response.
-// IssuingTransaction 表示发卡交易响应。
+// IssuingTransaction 表示发卡交易响应（2026-08-21 版起标识符与状态字段全面改版）。
 type IssuingTransaction struct {
-	// TransactionID is the unique transaction identifier. Optional.
-	// TransactionID 交易唯一标识符。可选。
-	TransactionID string `json:"transaction_id,omitempty"`
-	// TransactionType is the transaction type. Optional.
-	// TransactionType 交易类型。可选。
-	TransactionType IssuingTransactionType `json:"transaction_type,omitempty"`
-	// Status is the transaction status. Optional.
-	// Status 状态。可选。
-	Status IssuingTransactionStatus `json:"status,omitempty"`
+	// CardTransactionEventID is the unique card transaction event identifier. Optional.
+	// CardTransactionEventID 卡片交易事件编号。可选。
+	CardTransactionEventID string `json:"card_transaction_event_id,omitempty"`
+	// CardTransactionID is the unique card transaction identifier. Optional.
+	// CardTransactionID 卡片交易编号。可选。
+	CardTransactionID string `json:"card_transaction_id,omitempty"`
+	// CardTransactionLifecycleID is the card transaction lifecycle identifier. Optional.
+	// CardTransactionLifecycleID 卡片交易生命周期编号。可选。
+	CardTransactionLifecycleID string `json:"card_transaction_lifecycle_id,omitempty"`
+	// UpdatedAt is the last update time. Optional.
+	// UpdatedAt 最近更新时间。可选。
+	UpdatedAt string `json:"updated_at,omitempty"`
+	// ProcessResult is the process result. Optional.
+	// ProcessResult 处理结果（替代旧 status 字段）。可选。
+	ProcessResult SimulatedTransactionProcessResult `json:"process_result,omitempty"`
+	// TransactedAt is the transaction date and time. Optional.
+	// TransactedAt 交易时间（替代旧 transaction_date 字段）。可选。
+	TransactedAt string `json:"transacted_at,omitempty"`
+	// Type is the transaction type. Optional.
+	// Type 交易类型（替代旧 transaction_type 字段）。可选。
+	Type SimulatedTransactionType `json:"type,omitempty"`
+	// Subtype is the transaction subtype. Optional.
+	// Subtype 交易子类型。可选。
+	Subtype SimulatedTransactionSubtype `json:"subtype,omitempty"`
 	// AuthCode is the authorization code. Optional.
 	// AuthCode 授权码。可选。
 	AuthCode string `json:"auth_code,omitempty"`
@@ -84,12 +118,6 @@ type IssuingTransaction struct {
 	// RetrievalRef is the retrieval reference number. Optional.
 	// RetrievalRef 检索参考号。可选。
 	RetrievalRef string `json:"retrieval_ref,omitempty"`
-	// PostedDate is the posting date. Optional.
-	// PostedDate 入账日期。可选。
-	PostedDate string `json:"posted_date,omitempty"`
-	// TransactionDate is the transaction date. Optional.
-	// TransactionDate 交易日期。可选。
-	TransactionDate string `json:"transaction_date,omitempty"`
 	// Merchant is the merchant information. Optional.
 	// Merchant 商户信息。可选。
 	Merchant *Merchant `json:"merchant,omitempty"`
@@ -115,28 +143,28 @@ type Merchant struct {
 // SimulateIssuingTransactionCreateRequest represents a request to create an issuing transaction.
 // SimulateIssuingTransactionCreateRequest 创建发卡交易请求。
 type SimulateIssuingTransactionCreateRequest struct {
-	CardID                   string  `json:"card_id,omitempty"`
-	CardNumber               string  `json:"card_number,omitempty"`
-	TransactionAmount        float64 `json:"transaction_amount"`
-	TransactionCurrency      string  `json:"transaction_currency"`
-	AuthCode                 string  `json:"auth_code,omitempty"`
-	MerchantCategoryCode     string  `json:"merchant_category_code,omitempty"`
-	MerchantInfo             string  `json:"merchant_info,omitempty"`
-	SinglePhase              bool    `json:"single_phase,omitempty"`
-	TransactionFailureReason string  `json:"transaction_failure_reason,omitempty"`
-	TransactionID            string  `json:"transaction_id,omitempty"`
+	CardID                     string  `json:"card_id,omitempty"`
+	CardNumber                 string  `json:"card_number,omitempty"`
+	TransactionAmount          float64 `json:"transaction_amount"`
+	TransactionCurrency        string  `json:"transaction_currency"`
+	AuthCode                   string  `json:"auth_code,omitempty"`
+	MerchantCategoryCode       string  `json:"merchant_category_code,omitempty"`
+	MerchantInfo               string  `json:"merchant_info,omitempty"`
+	SinglePhase                bool    `json:"single_phase,omitempty"`
+	TransactionFailureReason   string  `json:"transaction_failure_reason,omitempty"`
+	CardTransactionLifecycleID string  `json:"card_transaction_lifecycle_id,omitempty"`
 }
 
 // SimulateIssuingTransactionRefundRequest represents a request to refund an issuing transaction.
 // SimulateIssuingTransactionRefundRequest 退款发卡交易请求。
 type SimulateIssuingTransactionRefundRequest struct {
-	CardID               string  `json:"card_id,omitempty"`
-	CardNumber           string  `json:"card_number,omitempty"`
-	TransactionAmount    float64 `json:"transaction_amount"`
-	TransactionCurrency  string  `json:"transaction_currency"`
-	MerchantCategoryCode string  `json:"merchant_category_code,omitempty"`
-	MerchantInfo         string  `json:"merchant_info,omitempty"`
-	TransactionID        string  `json:"transaction_id,omitempty"`
+	CardID                     string  `json:"card_id,omitempty"`
+	CardNumber                 string  `json:"card_number,omitempty"`
+	TransactionAmount          float64 `json:"transaction_amount"`
+	TransactionCurrency        string  `json:"transaction_currency"`
+	MerchantCategoryCode       string  `json:"merchant_category_code,omitempty"`
+	MerchantInfo               string  `json:"merchant_info,omitempty"`
+	CardTransactionLifecycleID string  `json:"card_transaction_lifecycle_id,omitempty"`
 }
 
 // SimulateIssuingTransactionCaptureRequest represents a request to capture an issuing transaction.
@@ -191,18 +219,18 @@ func (s *Service) SimulateIssuingTransactionRefund(ctx context.Context, req *Sim
 // SimulateIssuingTransactionCapture captures an issuing transaction.
 // SimulateIssuingTransactionCapture 捕获发卡交易。
 // 官方文档: https://www.airwallex.com/docs/api/simulation/issuing/capture_card_transaction_lifecycles.md
-func (s *Service) SimulateIssuingTransactionCapture(ctx context.Context, transactionID string, req *SimulateIssuingTransactionCaptureRequest, opts ...sdk.RequestOption) (*IssuingTransaction, error) {
+func (s *Service) SimulateIssuingTransactionCapture(ctx context.Context, cardTransactionLifecycleID string, req *SimulateIssuingTransactionCaptureRequest, opts ...sdk.RequestOption) (*IssuingTransaction, error) {
 	var resp IssuingTransaction
-	err := s.doer.Do(ctx, "POST", "/api/v1/simulation/issuing/card_transaction_lifecycles/"+transactionID+"/capture", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/simulation/issuing/card_transaction_lifecycles/"+cardTransactionLifecycleID+"/capture", req, &resp, opts...)
 	return &resp, err
 }
 
 // SimulateIssuingTransactionReverse reverses an issuing transaction.
 // SimulateIssuingTransactionReverse 撤销发卡交易。
 // 官方文档: https://www.airwallex.com/docs/api/simulation/issuing/reverse_card_transaction_lifecycles.md
-func (s *Service) SimulateIssuingTransactionReverse(ctx context.Context, transactionID string, req *SimulateIssuingTransactionReverseRequest, opts ...sdk.RequestOption) (*IssuingTransaction, error) {
+func (s *Service) SimulateIssuingTransactionReverse(ctx context.Context, cardTransactionLifecycleID string, req *SimulateIssuingTransactionReverseRequest, opts ...sdk.RequestOption) (*IssuingTransaction, error) {
 	var resp IssuingTransaction
-	err := s.doer.Do(ctx, "POST", "/api/v1/simulation/issuing/card_transaction_lifecycles/"+transactionID+"/reverse", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/simulation/issuing/card_transaction_lifecycles/"+cardTransactionLifecycleID+"/reverse", req, &resp, opts...)
 	return &resp, err
 }
 

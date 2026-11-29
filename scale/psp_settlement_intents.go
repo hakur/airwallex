@@ -69,6 +69,8 @@ type CreatePSPSettlementIntentRequest struct {
 // UpdatePSPSettlementIntentRequest represents a request to update a PSP settlement intent.
 // UpdatePSPSettlementIntentRequest 更新PSP结算意图请求。
 type UpdatePSPSettlementIntentRequest struct {
+	// RequestID 请求唯一标识符（最多50字符）。必填（实测缺失返回 field_required）。
+	RequestID string `json:"request_id"`
 	// Currency 结算货币（3位ISO-4217代码）。
 	Currency sdk.Currency `json:"currency,omitempty"`
 	// GlobalAccountID 接受存款的全球账户ID。

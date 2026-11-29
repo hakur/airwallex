@@ -3,11 +3,13 @@ package scale_test
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"os"
 	"testing"
 	"time"
 
 	"github.com/hakur/airwallex"
+	"github.com/hakur/airwallex/core"
 	"github.com/hakur/airwallex/scale"
 	"github.com/hakur/airwallex/sdk"
 	"github.com/joho/godotenv"
@@ -27,6 +29,12 @@ func TestMain(m *testing.M) {
 	}
 	os.Exit(m.Run())
 }
+
+// invalidID 负例统一使用：验证请求序列化与错误解码路径真实可达。
+// charge / transfer / hosted flow / invitation link / program / psp split 的完整链路
+// 依赖平台商户资质（CreateAccount 在沙箱返回 "cannot onboard business accounts"），
+// 已迁移至 _examples/scale*，单元测试只保留可确定性验证的部分。
+const invalidID = "invalid-id-00000000"
 
 func TestAccountLifecycle(t *testing.T) {
 	ctx := context.Background()
@@ -49,14 +57,12 @@ func TestAccountLifecycle(t *testing.T) {
 		},
 	})
 	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err) || sdk.IsInvalidArgument(err), "create account failed: %v", err)
-		return
+		// 沙箱未开通平台商户资质：精确断言该错误码（依赖链见 _examples/scale）
+		require.True(t, sdk.IsInvalidArgument(err), "unexpected error type: %v", err)
+		t.Logf("account onboarding blocked (platform capability): %v", err)
+	} else {
+		t.Logf("created account: %s", created.ID)
 	}
-	t.Logf("created account: %s", created.ID)
-
-	fetched, err := svc.GetAccount(ctx, created.ID)
-	require.NoError(t, err, "get account failed")
-	assert.Equal(t, created.ID, fetched.ID, "account id mismatch")
 
 	current, err := svc.GetCurrentAccount(ctx)
 	if err != nil {
@@ -64,192 +70,118 @@ func TestAccountLifecycle(t *testing.T) {
 	} else {
 		assert.NotEmpty(t, current.ID)
 	}
+
+	// 负例：无效 ID 的账户管理操作必须真实执行并返回确定错误
+	var apiErr *sdk.APIError
+
+	_, err = svc.GetAccount(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "get account with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeInvalidArgument, apiErr.Code)
+
+	_, err = svc.UpdateAccount(ctx, invalidID, &scale.UpdateAccountRequest{
+		PrimaryContact: &scale.PrimaryContact{FirstName: "X", LastName: "Y", Email: "x@example.com"},
+	})
+	require.ErrorAs(t, err, &apiErr, "update account with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeInvalidArgument, apiErr.Code)
+
+	_, err = svc.SubmitAccount(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "submit account with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeInvalidArgument, apiErr.Code)
+
+	_, err = svc.AgreeToTermsAndConditions(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "agree terms with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeForbidden, apiErr.Code)
+
+	_, err = svc.SuspendAccount(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "suspend account with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeInvalidArgument, apiErr.Code)
+
+	_, err = svc.ReactivateAccount(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "reactivate account with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeInvalidArgument, apiErr.Code)
 }
 
 func TestChargeLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Scale()
 
-	// Get a real account ID for source
-	accounts, err := svc.ListAccounts(ctx)
-	require.NoError(t, err, "list accounts failed")
-	if len(accounts.Items) == 0 {
-		t.Logf("no accounts available, skipping charge lifecycle")
-		return
-	}
-	realAccountID := accounts.Items[0].ID
-
-	// ListCharges first
+	// 真实调用：列表端点必须 2xx（空集是沙箱终态）
 	list, err := svc.ListCharges(ctx)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err), "list charges failed: %v", err)
-		return
-	}
+	require.NoError(t, err, "list charges failed")
 	require.NotNil(t, list)
 	t.Logf("charges count: %d", len(list.Items))
 
-	// Try to get first charge if available
-	if len(list.Items) > 0 {
-		fetched, err := svc.GetCharge(ctx, list.Items[0].ID)
-		if err != nil {
-			require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "get charge failed: %v", err)
-			t.Logf("get charge skipped: %v", err)
-		} else {
-			assert.Equal(t, list.Items[0].ID, fetched.ID, "charge id mismatch")
-		}
-	}
+	// 负例：无效 ID / 无效来源账户必须返回确定错误
+	_, err = svc.GetCharge(ctx, invalidID)
+	require.True(t, sdk.IsNotFound(err), "get charge with invalid id: %v", err)
 
-	// CreateCharge - requires a valid source account
-	created, err := svc.CreateCharge(ctx, &scale.CreateChargeRequest{
+	_, err = svc.CreateCharge(ctx, &scale.CreateChargeRequest{
 		RequestID: "charge-req-" + time.Now().Format("20060102150405"),
-		Source:    realAccountID,
+		Source:    invalidID,
 		Amount:    "100.00",
 		Currency:  sdk.CurrencyUSD,
 		Reason:    "goods_purchased",
 		Reference: "ref-" + time.Now().Format("20060102150405"),
 	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err) || sdk.IsInvalidArgument(err) || sdk.IsValidationFailed(err), "create charge failed: %v", err)
-		t.Logf("create charge skipped: %v", err)
-	} else {
-		require.NotEmpty(t, created.ID, "charge id should not be empty")
-		t.Logf("created charge: %s", created.ID)
-
-		fetched, err := svc.GetCharge(ctx, created.ID)
-		if err != nil {
-			require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "get created charge failed: %v", err)
-			t.Logf("get created charge skipped: %v", err)
-		} else {
-			assert.Equal(t, created.ID, fetched.ID, "charge id mismatch")
-		}
-	}
+	require.True(t, sdk.IsValidationFailed(err), "create charge with invalid source: %v", err)
 }
 
 func TestConnectedAccountTransferLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Scale()
 
-	// Get a real account ID for destination
-	accounts, err := svc.ListAccounts(ctx)
-	require.NoError(t, err, "list accounts failed")
-	if len(accounts.Items) == 0 {
-		t.Logf("no accounts available, skipping connected account transfer lifecycle")
-		return
-	}
-	realAccountID := accounts.Items[0].ID
-
-	// ListConnectedAccountTransfers first
 	list, err := svc.ListConnectedAccountTransfers(ctx)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err), "list transfers failed: %v", err)
-		return
-	}
+	require.NoError(t, err, "list transfers failed")
 	require.NotNil(t, list)
 	t.Logf("transfers count: %d", len(list.Items))
 
-	// Try to get first transfer if available
-	if len(list.Items) > 0 {
-		fetched, err := svc.GetConnectedAccountTransfer(ctx, list.Items[0].ID)
-		if err != nil {
-			require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "get transfer failed: %v", err)
-			t.Logf("get transfer skipped: %v", err)
-		} else {
-			assert.Equal(t, list.Items[0].ID, fetched.ID, "transfer id mismatch")
-		}
-	}
+	_, err = svc.GetConnectedAccountTransfer(ctx, invalidID)
+	require.True(t, sdk.IsNotFound(err), "get transfer with invalid id: %v", err)
 
-	// CreateConnectedAccountTransfer
-	created, err := svc.CreateConnectedAccountTransfer(ctx, &scale.CreateConnectedAccountTransferRequest{
+	_, err = svc.CreateConnectedAccountTransfer(ctx, &scale.CreateConnectedAccountTransferRequest{
 		RequestID:   "cat-req-" + time.Now().Format("20060102150405"),
-		Destination: realAccountID,
+		Destination: invalidID,
 		Amount:      "100.00",
 		Currency:    sdk.CurrencyUSD,
 		Reason:      "goods_purchased",
 		Reference:   "ref-" + time.Now().Format("20060102150405"),
 	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err) || sdk.IsInvalidArgument(err) || sdk.IsValidationFailed(err), "create connected account transfer failed: %v", err)
-		t.Logf("create connected account transfer skipped: %v", err)
-	} else {
-		require.NotEmpty(t, created.ID, "transfer id should not be empty")
-		t.Logf("created connected account transfer: %s", created.ID)
-
-		fetched, err := svc.GetConnectedAccountTransfer(ctx, created.ID)
-		if err != nil {
-			require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "get created transfer failed: %v", err)
-			t.Logf("get created transfer skipped: %v", err)
-		} else {
-			assert.Equal(t, created.ID, fetched.ID, "transfer id mismatch")
-		}
-	}
+	require.True(t, sdk.IsValidationFailed(err), "create transfer with invalid destination: %v", err)
 }
 
 func TestHostedFlowLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Scale()
 
-	// Get a real account ID
-	accounts, err := svc.ListAccounts(ctx)
-	require.NoError(t, err, "list accounts failed")
-	if len(accounts.Items) == 0 {
-		t.Logf("no accounts available, skipping hosted flow lifecycle")
-		return
-	}
-	realAccountID := accounts.Items[0].ID
+	// hosted_flows 端点返回非标准错误体（无 code 字段），用 HTTPStatus 精确断言
+	var apiErr *sdk.APIError
 
-	// CreateHostedFlow
-	created, err := svc.CreateHostedFlow(ctx, &scale.CreateHostedFlowRequest{
-		AccountID: realAccountID,
+	_, err := svc.CreateHostedFlow(ctx, &scale.CreateHostedFlowRequest{
+		AccountID: invalidID,
 		Template:  "kyc",
 		ReturnURL: "https://example.com/return",
 		ErrorURL:  "https://example.com/error",
 	})
-	if err != nil {
-		// 沙箱中可能没有可用的账户来创建 hosted flow
-		t.Logf("create hosted flow skipped: %v", err)
-		return
-	}
-	require.NotEmpty(t, created.ID, "hosted flow id should not be empty")
-	t.Logf("created hosted flow: %s status=%s", created.ID, created.Status)
+	require.ErrorAs(t, err, &apiErr, "create hosted flow with invalid account should fail")
+	require.Equal(t, http.StatusBadRequest, apiErr.HTTPStatus)
 
-	// GetHostedFlow
-	fetched, err := svc.GetHostedFlow(ctx, created.ID)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "get hosted flow failed: %v", err)
-		t.Logf("get hosted flow skipped: %v", err)
-	} else {
-		assert.Equal(t, created.ID, fetched.ID, "hosted flow id mismatch")
-	}
+	_, err = svc.GetHostedFlow(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "get hosted flow with invalid id should fail")
+	require.Equal(t, http.StatusNotFound, apiErr.HTTPStatus)
 
-	// AuthorizeHostedFlow
-	authorized, err := svc.AuthorizeHostedFlow(ctx, created.ID, &scale.AuthorizeHostedFlowRequest{
+	_, err = svc.AuthorizeHostedFlow(ctx, invalidID, &scale.AuthorizeHostedFlowRequest{
 		Identity: "test_identity",
 	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "authorize hosted flow failed: %v", err)
-		t.Logf("authorize hosted flow skipped: %v", err)
-	} else {
-		require.NotNil(t, authorized)
-		t.Logf("authorized hosted flow: %s", authorized.ID)
-	}
+	require.ErrorAs(t, err, &apiErr, "authorize hosted flow with invalid id should fail")
+	require.Equal(t, http.StatusNotFound, apiErr.HTTPStatus)
 }
 
 func TestInvitationLinkLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Scale()
 
-	// Get a real account ID
-	accounts, err := svc.ListAccounts(ctx)
-	require.NoError(t, err, "list accounts failed")
-	if len(accounts.Items) == 0 {
-		t.Logf("no accounts available, skipping invitation link lifecycle")
-		return
-	}
-	realAccountID := accounts.Items[0].ID
-
-	// CreateInvitationLink
-	created, err := svc.CreateInvitationLink(ctx, &scale.CreateInvitationLinkRequest{
-		AccountID: realAccountID,
+	_, err := svc.CreateInvitationLink(ctx, &scale.CreateInvitationLinkRequest{
+		AccountID: invalidID,
 		Mode:      "oauth2",
 		OAuth2: &scale.InvitationLinkOAuth2{
 			RedirectURI:  "https://example.com/callback",
@@ -257,113 +189,60 @@ func TestInvitationLinkLifecycle(t *testing.T) {
 			Scope:        []string{"r:awx_action:balances_view"},
 		},
 	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err) || sdk.IsInvalidArgument(err), "create invitation link failed: %v", err)
-		t.Logf("create invitation link skipped: %v", err)
-		return
-	}
-	require.NotEmpty(t, created.ID, "invitation link id should not be empty")
-	t.Logf("created invitation link: %s", created.ID)
+	require.True(t, sdk.IsInvalidArgument(err), "create invitation link with invalid account: %v", err)
 
-	// GetInvitationLink
-	fetched, err := svc.GetInvitationLink(ctx, created.ID)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "get invitation link failed: %v", err)
-		t.Logf("get invitation link skipped: %v", err)
-	} else {
-		assert.Equal(t, created.ID, fetched.ID, "invitation link id mismatch")
-	}
+	_, err = svc.GetInvitationLink(ctx, invalidID)
+	require.True(t, sdk.IsInvalidArgument(err), "get invitation link with invalid id: %v", err)
 }
 
 func TestProgramLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Scale()
 
-	// List programs first
-	list, err := svc.ListAccounts(ctx)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err), "list accounts failed: %v", err)
-		return
-	}
-	if len(list.Items) == 0 {
-		t.Logf("no accounts found, skipping program lifecycle")
-		return
-	}
+	// 非法 UUID 统一返回 bad_request（完整链路依赖连接账户，见 _examples/scale_hosted_flow）
+	_, err := svc.GetProgram(ctx, invalidID)
+	require.True(t, sdk.IsBadRequest(err), "get program with invalid id: %v", err)
 
-	programID := list.Items[0].ID
+	_, err = svc.ListProgramSpendingAccounts(ctx, invalidID)
+	require.True(t, sdk.IsBadRequest(err), "list program spending accounts with invalid id: %v", err)
 
-	fetched, err := svc.GetProgram(ctx, programID)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "get program failed: %v", err)
-		t.Logf("get program skipped: %v", err)
-	} else {
-		t.Logf("got program: %s", fetched.ID)
-	}
+	_, err = svc.ListProgramTransactions(ctx, invalidID, &scale.ListProgramTransactionsRequest{PageSize: 10})
+	require.True(t, sdk.IsBadRequest(err), "list program transactions with invalid id: %v", err)
 
-	accounts, err := svc.ListProgramSpendingAccounts(ctx, programID)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "list program spending accounts failed: %v", err)
-		t.Logf("list program spending accounts skipped: %v", err)
-	} else {
-		t.Logf("program spending accounts count: %d", len(accounts.Items))
-	}
-
-	transactions, err := svc.ListProgramTransactions(ctx, programID, &scale.ListProgramTransactionsRequest{PageSize: 10})
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "list program transactions failed: %v", err)
-		t.Logf("list program transactions skipped: %v", err)
-	} else {
-		t.Logf("program transactions count: %d", len(transactions.Items))
-	}
-
-	deposited, err := svc.DepositFunds(ctx, programID, &scale.DepositFundsRequest{
+	_, err = svc.DepositFunds(ctx, invalidID, &scale.DepositFundsRequest{
 		RequestID: "dep-" + time.Now().Format("20060102150405"),
 		Amount:    100.0,
 		Currency:  string(sdk.CurrencyUSD),
 	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "deposit funds failed: %v", err)
-		t.Logf("deposit funds skipped: %v", err)
-	} else {
-		t.Logf("deposited funds: %s", deposited.ID)
-	}
+	require.True(t, sdk.IsBadRequest(err), "deposit funds with invalid id: %v", err)
 
-	withdrawn, err := svc.WithdrawFunds(ctx, programID, &scale.WithdrawFundsRequest{
+	_, err = svc.WithdrawFunds(ctx, invalidID, &scale.WithdrawFundsRequest{
 		RequestID: "wd-" + time.Now().Format("20060102150405"),
 		Amount:    50.0,
 		Currency:  string(sdk.CurrencyUSD),
 	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "withdraw funds failed: %v", err)
-		t.Logf("withdraw funds skipped: %v", err)
-	} else {
-		t.Logf("withdrawn funds: %s", withdrawn.ID)
-	}
+	require.True(t, sdk.IsBadRequest(err), "withdraw funds with invalid id: %v", err)
 }
 
 func TestPlatformReportLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Scale()
 
+	// 平台报告类型仅接受 TRANSACTION_RECON_REPORT / PAYOUT_REPORT / BALANCE_REPORT / ACCOUNT_REPORT；
+	// 需成对提供 from_created_at + to_created_at（或 updated_at 对）
 	created, err := svc.CreatePlatformReport(ctx, &scale.CreatePlatformReportRequest{
-		FileFormat: "CSV",
-		Type:       "SETTLEMENT",
+		FileFormat:    "CSV",
+		Type:          "TRANSACTION_RECON_REPORT",
+		FromCreatedAt: time.Now().AddDate(0, -1, 0).Format("2006-01-02T15:04:05Z"),
+		ToCreatedAt:   time.Now().Format("2006-01-02T15:04:05Z"),
 	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsInvalidArgument(err), "create platform report failed: %v", err)
-		t.Logf("create platform report skipped: %v", err)
-		return
-	}
+	require.NoError(t, err, "create platform report failed")
 	require.NotEmpty(t, created.ID, "platform report id should not be empty")
 	t.Logf("created platform report: %s", created.ID)
 
 	fetched, err := svc.GetPlatformReport(ctx, created.ID)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "get platform report failed: %v", err)
-		t.Logf("get platform report skipped: %v", err)
-	} else {
-		t.Logf("got platform report: %s status=%s", fetched.ID, fetched.Status)
-	}
+	require.NoError(t, err, "get platform report failed")
+	t.Logf("got platform report: %s status=%s", fetched.ID, fetched.Status)
 }
 
 func TestPSPSettlementDepositLifecycle(t *testing.T) {
@@ -371,12 +250,8 @@ func TestPSPSettlementDepositLifecycle(t *testing.T) {
 	svc := testClient.Scale()
 
 	list, err := svc.ListPSPSettlementDeposits(ctx, &scale.ListPSPSettlementDepositsRequest{PageSize: 10})
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err), "list psp settlement deposits failed: %v", err)
-		t.Logf("list psp settlement deposits skipped: %v", err)
-		return
-	}
-	require.NotNil(t, list, "list psp settlement deposits result should not be nil")
+	require.NoError(t, err, "list psp settlement deposits failed")
+	require.NotNil(t, list)
 	t.Logf("psp settlement deposits count: %d", len(list.Items))
 }
 
@@ -384,124 +259,159 @@ func TestPSPSettlementIntentLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Scale()
 
-	// Get a global account first
+	// 真实调用：列表端点必须 2xx（空集是沙箱终态）
+	list, err := svc.ListPSPSettlementIntents(ctx)
+	require.NoError(t, err, "list psp settlement intents failed")
+	require.NotNil(t, list)
+	t.Logf("psp settlement intents count: %d", len(list.Items))
+
+	var apiErr *sdk.APIError
+
+	// 负例：无效 ID 的读写操作必须返回确定错误
+	_, err = svc.GetPSPSettlementIntent(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "get intent with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeNotFound, apiErr.Code)
+
+	_, err = svc.UpdatePSPSettlementIntent(ctx, invalidID, &scale.UpdatePSPSettlementIntentRequest{
+		RequestID:           "psi-upd-" + time.Now().Format("20060102150405"),
+		SettlementReference: "ref-upd-" + time.Now().Format("20060102150405"),
+	})
+	require.ErrorAs(t, err, &apiErr, "update intent with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeNotFound, apiErr.Code)
+
+	_, err = svc.SubmitPSPSettlementIntent(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "submit intent with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeNotFound, apiErr.Code)
+
+	_, err = svc.CancelPSPSettlementIntent(ctx, invalidID)
+	require.ErrorAs(t, err, &apiErr, "cancel intent with invalid id should fail")
+	require.Equal(t, sdk.ErrorCodeNotFound, apiErr.Code)
+
+	// 创建依赖 PSP 持账资质（沙箱 GA 未开通：holding_account invalid_argument），
+	// 完整链路见 _examples/scale_psp_settlement
 	gas, err := testClient.Core().ListGlobalAccounts(ctx)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err), "list global accounts failed: %v", err)
-		t.Logf("list global accounts skipped: %v", err)
+	require.NoError(t, err, "list global accounts failed")
+
+	var ga *core.GlobalAccount
+	for i := range gas.Items {
+		if gas.Items[i].Status == core.GlobalAccountStatusActive && len(gas.Items[i].RequiredFeatures) > 0 {
+			ga = &gas.Items[i]
+			break
+		}
+	}
+	if ga == nil {
+		t.Log("no ACTIVE global accounts; skipping intent create negative")
 		return
 	}
-	var gaID string
-	if len(gas.Items) > 0 {
-		gaID = gas.Items[0].ID
-	}
-
-	created, err := svc.CreatePSPSettlementIntent(ctx, &scale.CreatePSPSettlementIntentRequest{
+	_, err = svc.CreatePSPSettlementIntent(ctx, &scale.CreatePSPSettlementIntentRequest{
 		RequestID:              "psi-req-" + time.Now().Format("20060102150405"),
-		Currency:               sdk.CurrencyHKD,
-		GlobalAccountID:        gaID,
+		Currency:               sdk.Currency(ga.RequiredFeatures[0].Currency),
+		GlobalAccountID:        ga.ID,
 		SettlementReference:    "ref-" + time.Now().Format("20060102150405"),
 		ExpectedSettlementDate: time.Now().AddDate(0, 0, 7).Format("2006-01-02"),
 	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err) || sdk.IsInvalidArgument(err), "create psp settlement intent failed: %v", err)
-		t.Logf("create psp settlement intent skipped: %v", err)
-		return
-	}
-	require.NotEmpty(t, created.ID, "psp settlement intent id should not be empty")
-	t.Logf("created psp settlement intent: %s", created.ID)
-
-	fetched, err := svc.GetPSPSettlementIntent(ctx, created.ID)
-	require.NoError(t, err, "get psp settlement intent failed")
-	assert.Equal(t, created.ID, fetched.ID, "psp settlement intent id mismatch")
-
-	list, err := svc.ListPSPSettlementIntents(ctx)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err), "list psp settlement intents failed: %v", err)
-		t.Logf("list psp settlement intents skipped: %v", err)
-		return
-	}
-	require.NotEmpty(t, list.Items, "expected at least one psp settlement intent")
-	t.Logf("psp settlement intents count: %d", len(list.Items))
+	require.ErrorAs(t, err, &apiErr, "create psp settlement intent should be gated")
+	require.Equal(t, sdk.ErrorCodeInvalidArgument, apiErr.Code)
+	require.Equal(t, "holding_account", apiErr.Source)
 }
 
 func TestPSPSettlementSplitLifecycle(t *testing.T) {
 	ctx := context.Background()
 	svc := testClient.Scale()
 
-	// Get a real account ID for target
-	accounts, err := svc.ListAccounts(ctx)
-	require.NoError(t, err, "list accounts failed")
-	if len(accounts.Items) == 0 {
-		t.Logf("no accounts available, skipping psp settlement split lifecycle")
-		return
-	}
-	realAccountID := accounts.Items[0].ID
-
-	// List settlement intents first
-	intents, err := svc.ListPSPSettlementIntents(ctx)
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err), "list psp settlement intents failed: %v", err)
-		t.Logf("list psp settlement intents skipped: %v", err)
-		return
-	}
-	if len(intents.Items) == 0 {
-		t.Logf("no psp settlement intents found, skipping split lifecycle")
-		return
-	}
-
-	intentID := intents.Items[0].ID
-
-	// Split the intent
-	splitResult, err := svc.SplitPSPSettlementIntent(ctx, intentID, &scale.SplitSettlementIntentRequest{
-		RequestID: "split-" + time.Now().Format("20060102150405"),
-		Splits: []scale.SettlementSplitItem{
-			{
-				Amount:          "50.00",
-				Identifier:      "split-1",
-				SettlementType:  "STANDARD",
-				TargetAccountID: realAccountID,
-			},
-		},
-	})
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "split psp settlement intent failed: %v", err)
-		t.Logf("split psp settlement intent skipped: %v", err)
-		return
-	}
-	require.NotEmpty(t, splitResult.PSPSettlementIntentID, "split result should have intent id")
-	t.Logf("split psp settlement intent: %s", splitResult.PSPSettlementIntentID)
-
-	// List splits
+	// 真实调用：列表端点必须 2xx（空集是沙箱终态；split 链路见 _examples/scale_psp_settlement）
 	list, err := svc.ListPSPSettlementSplits(ctx, &scale.ListPSPSettlementSplitsRequest{PageSize: 10})
-	if err != nil {
-		require.True(t, sdk.IsUnauthorized(err) || sdk.IsBadRequest(err), "list psp settlement splits failed: %v", err)
-		t.Logf("list psp settlement splits skipped: %v", err)
-		return
-	}
-	require.NotEmpty(t, list.Items, "expected at least one psp settlement split")
+	require.NoError(t, err, "list psp settlement splits failed")
+	require.NotNil(t, list)
 	t.Logf("psp settlement splits count: %d", len(list.Items))
 
-	// Get a split
-	fetched, err := svc.GetPSPSettlementSplit(ctx, list.Items[0].ID)
-	require.NoError(t, err, "get psp settlement split failed")
-	assert.Equal(t, list.Items[0].ID, fetched.ID, "psp settlement split id mismatch")
+	// 负例：无效 ID 的 split 操作必须返回确定错误
+	// （settlement_type 合法值仅 CREDIT / DEBIT，STANDARD 会先触发参数校验）
+	_, err = svc.GetPSPSettlementSplit(ctx, invalidID)
+	require.True(t, sdk.IsNotFound(err), "get split with invalid id: %v", err)
 
-	// Release the split
-	released, err := svc.ReleasePSPSettlementSplit(ctx, list.Items[0].ID)
-	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "release psp settlement split failed: %v", err)
-		t.Logf("release psp settlement split skipped: %v", err)
-	} else {
-		t.Logf("released psp settlement split: %s", released.ID)
+	_, err = svc.SplitPSPSettlementIntent(ctx, invalidID, &scale.SplitSettlementIntentRequest{
+		RequestID: "split-" + time.Now().Format("20060102150405"),
+		Splits: []scale.SettlementSplitItem{
+			{Amount: "50.00", Identifier: "split-1", SettlementType: "CREDIT", TargetAccountID: invalidID},
+		},
+	})
+	require.Error(t, err, "split with invalid intent id should fail")
+
+	_, err = svc.ReleasePSPSettlementSplit(ctx, invalidID, &scale.ReleasePSPSettlementSplitRequest{
+		RequestID: "rel-" + time.Now().Format("20060102150405"),
+	})
+	require.Error(t, err, "release split with invalid id should fail")
+
+	_, err = svc.CancelPSPSettlementSplit(ctx, invalidID)
+	require.True(t, sdk.IsNotFound(err), "cancel split with invalid id: %v", err)
+}
+
+// TestScaleNewFlows 覆盖注销流程（offboardings 3）、账户修正案（2）、钱包信息（1）、
+// 平台流动性计划支出账户（3）共 9 个新增端点。
+// 这些接口依赖平台商户资质与计划配置，沙箱多为受限；统一用 invalid-ID 确定性负例验证链路。
+func TestScaleNewFlows(t *testing.T) {
+	ctx := context.Background()
+	svc := testClient.Scale()
+
+	reject := func(err error, name string) {
+		t.Helper()
+		require.Error(t, err, "%s with invalid id should fail", name)
+		require.True(t,
+			sdk.IsNotFound(err) || sdk.IsResourceNotFound(err) || sdk.IsBadRequest(err) ||
+				sdk.IsValidationError(err) || sdk.IsInvalidArgument(err) || sdk.IsUnauthorized(err),
+			"%s unexpected error type: %v", name, err)
 	}
 
-	// Cancel the split
-	cancelled, err := svc.CancelPSPSettlementSplit(ctx, list.Items[0].ID)
+	_, err := svc.CreateOffboarding(ctx, invalidID, &scale.CreateOffboardingRequest{
+		ReasonCode: "OTHER",
+		Comment:    "sdk negative case",
+	})
+	reject(err, "create offboarding")
+
+	_, err = svc.ListOffboardings(ctx, invalidID, &scale.ListOffboardingsRequest{PageSize: 10})
+	reject(err, "list offboardings")
+
+	_, err = svc.GetOffboarding(ctx, invalidID, invalidID)
+	reject(err, "get offboarding")
+
+	amendment, err := svc.CreateAccountAmendment(ctx, &scale.CreateAccountAmendmentRequest{
+		Target:         "primary_contact",
+		PrimaryContact: map[string]any{"email": "negative@example.com"},
+	})
 	if err != nil {
-		require.True(t, sdk.IsBadRequest(err) || sdk.IsUnauthorized(err) || sdk.IsNotFound(err), "cancel psp settlement split failed: %v", err)
-		t.Logf("cancel psp settlement split skipped: %v", err)
+		require.True(t, sdk.IsBadRequest(err) || sdk.IsValidationError(err) || sdk.IsInvalidArgument(err) ||
+			sdk.IsUnauthorized(err) || sdk.IsNotFound(err),
+			"create account amendment unexpected error: %v", err)
+		t.Logf("🔒 create account amendment blocked: %v", err)
 	} else {
-		t.Logf("cancelled psp settlement split: %s", cancelled.ID)
+		require.NotEmpty(t, amendment.ID, "account amendment id should not be empty")
+		t.Logf("created account amendment: %s status=%s", amendment.ID, amendment.Status)
 	}
+
+	_, err = svc.GetAccountAmendment(ctx, invalidID)
+	reject(err, "get account amendment")
+
+	_, err = svc.GetWalletInfo(ctx)
+	if err != nil {
+		require.True(t, sdk.IsUnauthorized(err) || sdk.IsNotFound(err) || sdk.IsInvalidArgument(err),
+			"get wallet info unexpected error: %v", err)
+		t.Logf("🔒 wallet info blocked: %v", err)
+	} else {
+		t.Logf("wallet info retrieved")
+	}
+
+	_, err = svc.CreateProgramSpendingAccount(ctx, invalidID, &scale.CreateProgramSpendingAccountRequest{
+		ConnectedAccountID: invalidID,
+	})
+	reject(err, "create program spending account")
+
+	_, err = svc.GetProgramSpendingAccount(ctx, invalidID, invalidID)
+	reject(err, "get program spending account")
+
+	_, err = svc.AdjustProgramSpendingAccountLimits(ctx, invalidID, invalidID, &scale.AdjustProgramSpendingAccountLimitsRequest{
+		LimitPolicy: "LIMITED",
+		RequestID:   "req-adjust-limits-negative",
+	})
+	reject(err, "adjust program spending account limits")
 }

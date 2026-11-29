@@ -62,7 +62,7 @@ type ListPaymentSourcesRequest struct {
 // 官方文档: https://www.airwallex.com/docs/api/billing/payment_sources/create.md
 func (s *Service) CreatePaymentSource(ctx context.Context, req *CreatePaymentSourceRequest, opts ...sdk.RequestOption) (*PaymentSource, error) {
 	var resp PaymentSource
-	err := s.doer.Do(ctx, "POST", "/api/v1/payment_sources/create", req, &resp, opts...)
+	err := s.doer.Do(ctx, "POST", "/api/v1/billing/payment_sources/create", req, &resp, opts...)
 	return &resp, err
 }
 
@@ -71,7 +71,7 @@ func (s *Service) CreatePaymentSource(ctx context.Context, req *CreatePaymentSou
 // 官方文档: https://www.airwallex.com/docs/api/billing/payment_sources/retrieve.md
 func (s *Service) GetPaymentSource(ctx context.Context, id string, opts ...sdk.RequestOption) (*PaymentSource, error) {
 	var resp PaymentSource
-	err := s.doer.Do(ctx, "GET", "/api/v1/payment_sources/"+id, nil, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/payment_sources/"+id, nil, &resp, opts...)
 	return &resp, err
 }
 
@@ -80,6 +80,6 @@ func (s *Service) GetPaymentSource(ctx context.Context, id string, opts ...sdk.R
 // 官方文档: https://www.airwallex.com/docs/api/billing/payment_sources/list.md
 func (s *Service) ListPaymentSources(ctx context.Context, req *ListPaymentSourcesRequest, opts ...sdk.RequestOption) (*ListResult[PaymentSource], error) {
 	var resp ListResult[PaymentSource]
-	err := s.doer.Do(ctx, "GET", "/api/v1/payment_sources", req, &resp, opts...)
+	err := s.doer.Do(ctx, "GET", "/api/v1/billing/payment_sources", req, &resp, opts...)
 	return &resp, err
 }

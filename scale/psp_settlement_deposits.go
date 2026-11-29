@@ -57,8 +57,11 @@ type ListPSPSettlementDepositsRequest struct {
 
 // ListPSPSettlementDepositsResponse represents a response listing PSP settlement deposits.
 // ListPSPSettlementDepositsResponse 结算存款列表响应。
+// 沙箱实测（2026-11-22）真实信封为 {items, has_more}：官方文档把数据字段平铺在最外层
+// 属文档笔误（见 docs/todo.md 8.1 第 2 条），以实测为准。
 type ListPSPSettlementDepositsResponse struct {
 	Items      []PSPSettlementDeposit `json:"items"`
+	HasMore    bool                   `json:"has_more,omitempty"`
 	PageAfter  string                 `json:"page_after,omitempty"`
 	PageBefore string                 `json:"page_before,omitempty"`
 }

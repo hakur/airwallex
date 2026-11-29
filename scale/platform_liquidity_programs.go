@@ -25,13 +25,14 @@ type ProgramSupportedCurrency struct {
 // Program represents a platform liquidity program.
 // Program 表示平台流动性计划。
 type Program struct {
-	ID                  string                     `json:"id,omitempty"`
-	Name                string                     `json:"name,omitempty"`
-	Status              string                     `json:"status,omitempty"`
-	CreatedAt           string                     `json:"created_at,omitempty"`
-	UpdatedAt           string                     `json:"updated_at,omitempty"`
-	LimitBalances       []ProgramLimitBalance      `json:"limit_balances,omitempty"`
-	SupportedCurrencies []ProgramSupportedCurrency `json:"supported_currencies,omitempty"`
+	ID                               string                     `json:"id,omitempty"`
+	Name                             string                     `json:"name,omitempty"`
+	Status                           string                     `json:"status,omitempty"`
+	CreatedAt                        string                     `json:"created_at,omitempty"`
+	UpdatedAt                        string                     `json:"updated_at,omitempty"`
+	LimitBalances                    []ProgramLimitBalance      `json:"limit_balances,omitempty"`
+	SupportedCurrencies              []ProgramSupportedCurrency `json:"supported_currencies,omitempty"`
+	SupportedConnectedAccountRegions []string                   `json:"supported_connected_account_regions,omitempty"`
 }
 
 // ProgramSpendingAccount represents a program spending account.
@@ -43,6 +44,10 @@ type ProgramSpendingAccount struct {
 	Status             string `json:"status,omitempty"`
 	CreatedAt          string `json:"created_at,omitempty"`
 	UpdatedAt          string `json:"updated_at,omitempty"`
+	// LimitBalances 限额余额列表。
+	LimitBalances []ProgramLimitBalance `json:"limit_balances,omitempty"`
+	// LimitPolicy 限额策略。
+	LimitPolicy string `json:"limit_policy"`
 }
 
 // ProgramTransaction represents a program transaction record.
