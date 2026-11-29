@@ -6,10 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 
+	"github.com/hakur/airwallex/accounting"
 	"github.com/hakur/airwallex/billing"
 	"github.com/hakur/airwallex/capability"
+	"github.com/hakur/airwallex/checkout"
 	"github.com/hakur/airwallex/confirmation"
 	"github.com/hakur/airwallex/core"
 	"github.com/hakur/airwallex/finance"
@@ -86,6 +90,40 @@ func (c *Client) Do(ctx context.Context, method, path string, req, resp any, opt
 	return c.doWithRetry(ctx, method, path, req, resp, opts, true)
 }
 
+// structToQueryParams 将 GET 请求结构体序列化为查询参数。
+// 结构体 json tag 的 omitempty 在序列化阶段即剔除零值字段，
+// 数组字段会展开为同名重复参数。
+func structToQueryParams(req any) (url.Values, error) {
+	data, err := json.Marshal(req)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]any
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return nil, err
+	}
+	q := url.Values{}
+	for key, value := range fields {
+		switch typed := value.(type) {
+		case string:
+			q.Set(key, typed)
+		case float64:
+			q.Set(key, strconv.FormatFloat(typed, 'f', -1, 64))
+		case bool:
+			q.Set(key, strconv.FormatBool(typed))
+		case []any:
+			for _, item := range typed {
+				q.Add(key, fmt.Sprint(item))
+			}
+		default:
+			if value != nil {
+				q.Set(key, fmt.Sprint(value))
+			}
+		}
+	}
+	return q, nil
+}
+
 // doWithRetry 内部请求方法，支持一次 401 重试。
 func (c *Client) doWithRetry(ctx context.Context, method, path string, req, resp any, opts []sdk.RequestOption, canRetry bool) error {
 	token, err := c.auth.Token(ctx)
@@ -107,11 +145,25 @@ func (c *Client) doWithRetry(ctx context.Context, method, path string, req, resp
 	}
 
 	if req != nil {
-		r.SetBody(req)
-		if c.opt.Debug {
-			// r.EnableDebug()
-			if reqJSON, err := json.Marshal(req); err == nil {
-				fmt.Printf("[Airwallex DEBUG] Request Body: %s\n", string(reqJSON))
+		if strings.ToUpper(method) == http.MethodGet {
+			// GET 请求：请求结构体序列化为查询参数（HTTP 规范中 GET 请求体会被丢弃）
+			q, err := structToQueryParams(req)
+			if err != nil {
+				return fmt.Errorf("build query params: %w", err)
+			}
+			r.SetQueryParamsFromValues(q)
+			if c.opt.Debug {
+				if reqJSON, err := json.Marshal(req); err == nil {
+					fmt.Printf("[Airwallex DEBUG] Request Query: %s\n", string(reqJSON))
+				}
+			}
+		} else {
+			r.SetBody(req)
+			if c.opt.Debug {
+				// r.EnableDebug()
+				if reqJSON, err := json.Marshal(req); err == nil {
+					fmt.Printf("[Airwallex DEBUG] Request Body: %s\n", string(reqJSON))
+				}
 			}
 		}
 	} else if method != "GET" && method != "DELETE" {
@@ -179,8 +231,9 @@ func (c *Client) parseError(resp *resty.Response) error {
 	if resp.StatusCode() == http.StatusNotFound {
 		var apiErr sdk.APIError
 		if err := json.Unmarshal(resp.Bytes(), &apiErr); err != nil || apiErr.Code == "" {
-			return &sdk.APIError{Code: string(sdk.ErrorCodeNotFound), Message: "Not Found"}
+			return &sdk.APIError{Code: string(sdk.ErrorCodeNotFound), Message: "Not Found", HTTPStatus: resp.StatusCode()}
 		}
+		apiErr.HTTPStatus = resp.StatusCode()
 		return &apiErr
 	}
 
@@ -188,6 +241,7 @@ func (c *Client) parseError(resp *resty.Response) error {
 	if err := json.Unmarshal(resp.Bytes(), &apiErr); err != nil {
 		return fmt.Errorf("http error status=%d body=%s", resp.StatusCode(), resp.String())
 	}
+	apiErr.HTTPStatus = resp.StatusCode()
 	return &apiErr
 }
 
@@ -252,8 +306,16 @@ func (c *Client) Spend() *spend.Service {
 }
 
 // Supporting 返回 Supporting 服务。
+// 文件上传端点位于独立域名，按客户端环境自动推导（可用 WithFilesBaseURL 覆盖）。
 func (c *Client) Supporting() *supporting.Service {
-	return supporting.New(c)
+	filesBaseURL := c.opt.FilesBaseURL
+	if filesBaseURL == "" {
+		filesBaseURL = sdk.FilesProductionURL
+		if c.opt.BaseURL == sdk.SandboxURL {
+			filesBaseURL = sdk.FilesSandboxURL
+		}
+	}
+	return supporting.New(c, filesBaseURL)
 }
 
 // Capability 返回 Capability 服务。
@@ -264,4 +326,14 @@ func (c *Client) Capability() *capability.Service {
 // Confirmation 返回 Confirmation 服务。
 func (c *Client) Confirmation() *confirmation.Service {
 	return confirmation.New(c)
+}
+
+// Checkout 返回 Checkout 服务（收银台会话，2026-08-21 版新产品线）。
+func (c *Client) Checkout() *checkout.Service {
+	return checkout.New(c)
+}
+
+// Accounting 返回 Accounting 服务（ERP 会计数据：会计字段/字段值/总账账户/税码）。
+func (c *Client) Accounting() *accounting.Service {
+	return accounting.New(c)
 }
